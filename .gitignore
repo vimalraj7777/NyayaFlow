@@ -1,0 +1,33 @@
+# Dependencies
+node_modules/
+*.log
+npm-debug.log*
+
+# Build output
+web/.next/
+web/out/
+web/build/
+server/dist/
+
+# Env & secrets — never commit
+.env
+.env.local
+.env.production
+.env.development.local
+!.env.example
+server/.env
+
+# Next.js
+web/.next/cache/
+web/.vercel
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.swp
+
+# Misc
+coverage/
+.cache/

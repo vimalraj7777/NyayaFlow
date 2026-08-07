@@ -1,0 +1,201 @@
+// NyayaFlow API
+// Copyright (c) 2026. Proprietary.
+//
+// This schema describes the canonical persistence layer. The mock runtime in
+// src/data/ mirrors these entities so the product is fully demoable with
+// zero infrastructure. Flip USE_MOCK=false and run `prisma migrate dev` to
+// switch to the real database.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  SUPER_ADMIN
+  ADMIN
+  JUDGE
+  LAWYER
+  LITIGANT
+  STAFF
+}
+
+enum UserStatus {
+  ACTIVE
+  SUSPENDED
+}
+
+model User {
+  id                String    @id @default(cuid())
+  name              String
+  email             String    @unique
+  passwordHash      String
+  role              Role      @default(LITIGANT)
+  title             String?
+  courtId           String?
+  phone             String?
+  twoFactorEnabled  Boolean   @default(true)
+  status            UserStatus @default(ACTIVE)
+  lastActiveAt      DateTime  @default(now())
+  createdAt         DateTime  @default(now())
+  hearingsAsParty   Hearing[] @relation("PartyA")
+  orders            Order[]
+  activities        Activity[]
+}
+
+model Court {
+  id            String   @id @default(cuid())
+  name          String
+  shortName     String
+  city          String
+  state         String
+  type          String
+  judges        Int      @default(0)
+  pendingCases  Int      @default(0)
+  disposalRate  Float    @default(0)
+  utilization   Float    @default(0)
+  courtrooms    Courtroom[]
+  judgeList     Judge[]
+}
+
+model Judge {
+  id             String   @id @default(cuid())
+  name           String
+  honorific      String
+  courtId        String
+  specialization String[]
+  experienceYears Int
+  pendingCases   Int      @default(0)
+  avgDisposalDays Int
+  workloadIndex  Float    @default(0)
+  casesToday     Int      @default(0)
+  court          Court    @relation(fields: [courtId], references: [id])
+  hearings       Hearing[]
+}
+
+model Courtroom {
+  id        String  @id @default(cuid())
+  name      String
+  courtId   String
+  floor     Int
+  capacity  Int
+  equipment String[]
+  isAvailable Boolean @default(true)
+  court     Court   @relation(fields: [courtId], references: [id])
+}
+
+model Case {
+  id         String   @id @default(cuid())
+  caseNumber String   @unique
+  title      String
+  type       String
+  status     String
+  priority   String
+  judgeId    String
+  lawyerIds  String[]
+  courtId    String
+  petitioner String
+  respondent String
+  filedAt    DateTime
+  nextHearing DateTime?
+  lastHearingAt DateTime?
+  riskScore  Float    @default(0)
+  summary    String?
+  hearings   Hearing[]
+  orders     Order[]
+}
+
+model Hearing {
+  id            String   @id @default(cuid())
+  caseId        String
+  caseNumber    String
+  title         String
+  judgeId       String
+  courtroom     String
+  date          DateTime
+  time          String
+  durationMins  Int
+  type          String
+  priority      String
+  status        String
+  involvedParties String[]
+  conflict      Boolean  @default(false)
+  judge         Judge    @relation(fields: [judgeId], references: [id])
+  case          Case     @relation(fields: [caseId], references: [id])
+  partyA        User?    @relation("PartyA", fields: [partyAId], references: [id])
+  partyAId      String?
+}
+
+model Order {
+  id         String   @id @default(cuid())
+  caseId     String
+  caseNumber String
+  caseTitle  String
+  judgeId    String
+  judgeName  String
+  date       DateTime
+  type       String
+  originalText String
+  aiSummary  String
+  keyFindings String[]
+  directions String[]
+  nextHearing DateTime?
+  riskLevel  String
+  riskReason String
+  status     String
+  userId     String?
+  case       Case     @relation(fields: [caseId], references: [id])
+  user       User?    @relation(fields: [userId], references: [id])
+  translations Translation[]
+}
+
+model Translation {
+  id           String @id @default(cuid())
+  orderId      String
+  language     String
+  languageCode String
+  title        String
+  body         String
+  status       String
+  confidence   Float
+  order        Order  @relation(fields: [orderId], references: [id])
+}
+
+model Notification {
+  id          String   @id @default(cuid())
+  type        String
+  title       String
+  description String
+  href        String
+  read        Boolean  @default(false)
+  createdAt   DateTime @default(now())
+  userId      String?
+}
+
+model Activity {
+  id        String   @id @default(cuid())
+  actor     String
+  actorRole Role
+  action    String
+  target    String
+  type      String
+  timestamp DateTime @default(now())
+  userId    String?
+  user      User?    @relation(fields: [userId], references: [id])
+}
+
+model AuditEntry {
+  id        String   @id @default(cuid())
+  actor     String
+  actorRole String
+  action    String
+  resource  String
+  ip        String
+  severity  String
+  status    String
+  timestamp DateTime @default(now())
+}
