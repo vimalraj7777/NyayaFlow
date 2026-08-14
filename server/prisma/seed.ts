@@ -13,9 +13,9 @@
 import { PrismaClient } from "@prisma/client";
 import bcrypt from "bcryptjs";
 import { COURTROOMS, JUDGES, generateSeedData } from "../src/data/seed.js";
+import { config } from "../src/config.js";
 
 const prisma = new PrismaClient();
-const DEMO_PASSWORD = "nyayaflow123";
 
 const COURTS = [
   { id: "sc", name: "Supreme Court of India", shortName: "Supreme Court", city: "New Delhi", state: "Delhi", type: "SC" },
@@ -27,7 +27,7 @@ const COURTS = [
 
 async function main() {
   const data = generateSeedData();
-  const passwordHash = bcrypt.hashSync(DEMO_PASSWORD, 10);
+  const passwordHash = bcrypt.hashSync(config.devDemoPassword, 10);
   console.log(`[seed] ${data.cases.length} cases, ${data.orders.length} orders, ${data.users.length} users`);
 
   for (const court of COURTS) {
@@ -203,7 +203,7 @@ async function main() {
   }
   console.log(`[seed] audit entries: ${data.audit.length}`);
 
-  console.log(`[seed] done. Demo password for all users: ${DEMO_PASSWORD}`);
+  console.log(`[seed] done. Demo password for all users: $($config.devDemoPassword)`);
 }
 
 main()

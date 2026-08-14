@@ -9,6 +9,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAuditLogs } from "@/hooks/use-data";
+import { downloadCsv } from "@/lib/download";
 import { formatDate, cn } from "@/lib/utils";
 import { toast } from "sonner";
 
@@ -37,7 +38,19 @@ export default function AdminAuditPage() {
         description="Append-only log of privileged and administrative actions — tamper-evident."
         breadcrumbs={[{ label: "Admin", href: "/admin" }, { label: "Audit" }]}
         actions={
-          <Button variant="outline" size="sm" className="gap-1.5" onClick={() => toast.success("Audit export queued — hashed copy generated")}>
+          <Button
+            variant="outline"
+            size="sm"
+            className="gap-1.5"
+            disabled={isLoading || !rows.length}
+            onClick={() => {
+              downloadCsv("audit-trail.csv", [
+                ["Actor", "Role", "Action", "Severity", "Status", "Resource", "IP", "Timestamp"],
+                ...rows.map((a) => [a.actor, a.actorRole, a.action, a.severity, a.status, a.resource, a.ip, a.timestamp]),
+              ]);
+              toast.success("Audit trail exported as CSV");
+            }}
+          >
             <Download className="h-3.5 w-3.5" /> Export
           </Button>
         }

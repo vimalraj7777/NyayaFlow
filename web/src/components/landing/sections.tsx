@@ -251,10 +251,10 @@ export function CtaSection() {
 }
 
 const FOOTER_COLS = [
-  { title: "Platform", links: ["Live Analytics", "Smart Cause List", "Order Intelligence", "Citizen Portal", "API"] },
-  { title: "For Courts", links: ["High Courts", "District Courts", "Tribunals", "Registry", "Legal Aid"] },
-  { title: "Resources", links: ["Documentation", "Security", "Compliance", "Status", "Changelog"] },
-  { title: "Company", links: ["About", "Careers", "Press", "Contact", "Privacy"] },
+  { title: "Platform", links: [["Live Analytics", "/analytics"], ["Smart Cause List", "/cause-list"], ["Order Intelligence", "/orders"], ["Citizen Portal", "/litigant"], ["Translations", "/orders/translations"]] },
+  { title: "For Courts", links: [["Bench Portal", "/judge"], ["Advocate Desk", "/advocate"], ["Smart Scheduler", "/cause-list/scheduler"], ["Registry", "/admin"], ["Reports", "/admin/reports"]] },
+  { title: "Resources", links: [["Help Centre", "/help"], ["Support", "/help"], ["Compliance", "/legal/terms"], ["Security", "/profile/security"], ["Changelog", "/help"]] },
+  { title: "Company", links: [["About", "/help"], ["Careers", "/help"], ["Press", "/help"], ["Contact", "/help"], ["Privacy", "/legal/privacy"]] },
 ];
 
 export function Footer() {
@@ -277,9 +277,9 @@ export function Footer() {
             <div key={c.title}>
               <h3 className="text-sm font-semibold">{c.title}</h3>
               <ul className="mt-4 space-y-2.5">
-                {c.links.map((l) => (
-                  <li key={l}>
-                    <a href="#" className="text-sm text-muted-foreground transition-colors hover:text-foreground">{l}</a>
+                {c.links.map(([label, href]) => (
+                  <li key={label}>
+                    <Link href={href} className="text-sm text-muted-foreground transition-colors hover:text-foreground">{label}</Link>
                   </li>
                 ))}
               </ul>

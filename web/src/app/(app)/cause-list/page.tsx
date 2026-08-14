@@ -17,6 +17,8 @@ import { PriorityBadge } from "@/components/shared/status";
 import { formatDate, formatTime } from "@/lib/utils";
 import { CUSTOM_COURTROOMS } from "@/lib/mock/data";
 import { cn } from "@/lib/utils";
+import { downloadPdf } from "@/lib/download";
+import { toast } from "sonner";
 
 export default function CauseListPage() {
   const { data: hearings, isLoading } = useHearings();
@@ -48,7 +50,25 @@ export default function CauseListPage() {
         description="Certified cause list for all benches — synchronised with the registry in real time."
         actions={
           <>
-            <Button variant="outline" size="sm" className="gap-1.5">
+            <Button
+              variant="outline"
+              size="sm"
+              className="gap-1.5"
+              onClick={() => {
+                const rows = [
+                  "Today's Cause List - High Court of Delhi",
+                  `Date: ${formatDate(new Date(), { weekday: "long", day: "numeric", month: "long", year: "numeric" })}`,
+                  `Listings: ${filtered.length}`,
+                  "",
+                  ...filtered.map(
+                    (h) =>
+                      `${h.caseNumber} | ${h.title} | ${h.judgeName} | ${formatTime(h.time)} (${h.durationMins}m) | ${h.courtroom} | ${h.priority}${h.conflict ? " | CONFLICT" : ""}`,
+                  ),
+                ];
+                downloadPdf("cause-list.pdf", rows);
+                toast.success(`Exported ${filtered.length} listings as PDF`);
+              }}
+            >
               <Download className="h-3.5 w-3.5" /> Export PDF
             </Button>
             <Button variant="primary" size="sm" className="gap-1.5" asChild>
@@ -168,7 +188,7 @@ export default function CauseListPage() {
               <div className="flex items-center justify-end gap-2">
                 <PriorityBadge priority={h.priority} />
                 <Button variant="ghost" size="icon-sm" asChild aria-label="View case">
-                  <Link href="/cause-list"><ArrowRight className="h-3.5 w-3.5" /></Link>
+                  <Link href={`/search?q=${encodeURIComponent(h.caseNumber)}`}><ArrowRight className="h-3.5 w-3.5" /></Link>
                 </Button>
               </div>
             </motion.div>

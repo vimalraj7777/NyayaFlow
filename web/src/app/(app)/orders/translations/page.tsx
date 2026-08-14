@@ -13,6 +13,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { useOrderTranslations, useAiTranslate, usePublishTranslations } from "@/hooks/use-data";
 import type { Translation } from "@/lib/types";
 import { speakText, stopSpeaking } from "@/lib/tts";
+import { downloadPdf } from "@/lib/download";
 import { cn } from "@/lib/utils";
 
 const TRANSLATE_LANGUAGES = [
@@ -35,6 +36,7 @@ export default function TranslationCentrePage() {
   const translate = useAiTranslate();
   const publish = usePublishTranslations();
   const [speakingLang, setSpeakingLang] = React.useState<string | null>(null);
+  const [verified, setVerified] = React.useState<Set<string>>(new Set());
   const [source, setSource] = React.useState(
     "The court, having heard the counsel for both parties, orders that interim protection granted earlier shall continue until the next date of hearing.",
   );
@@ -74,7 +76,7 @@ export default function TranslationCentrePage() {
     <div className="space-y-6">
       <PageHeader
         title="Translation Centre"
-        description="Every signed order is automatically rendered in all 12 scheduled Indian languages, human-verified, and voice-enabled."
+        description="Every signed order is rendered into the 12 scheduled Indian languages, human-verified, and playable aloud in your browser."
         breadcrumbs={[{ label: "Orders", href: "/orders" }, { label: "Translations" }]}
         actions={
           <>
@@ -94,7 +96,7 @@ export default function TranslationCentrePage() {
       <div className="grid gap-4 sm:grid-cols-3">
         <StatTile icon={<Languages className="h-4 w-4" />} label="Languages covered" value={`${done}/12`} sub="scheduled Indian languages" tint="from-brand-royal to-brand-electric" />
         <StatTile icon={<ShieldCheck className="h-4 w-4" />} label="Average confidence" value={`${avgConfidence}%`} sub="AI translation quality" tint="from-emerald-500 to-teal-500" />
-        <StatTile icon={<Mic className="h-4 w-4" />} label="Voice summaries" value="24" sub="generated this week" tint="from-violet-500 to-fuchsia-500" />
+        <StatTile icon={<CheckCheck className="h-4 w-4" />} label="Human review" value={`${12 - verified.size} pending`} sub="verified by court reviewers" tint="from-violet-500 to-fuchsia-500" />
       </div>
 
       <Card>
@@ -102,7 +104,7 @@ export default function TranslationCentrePage() {
           <CardTitle className="flex items-center gap-2">
             <Globe2 className="h-4 w-4 text-brand-electric" /> Language pipeline
           </CardTitle>
-          <CardDescription>Translation · human verification · voice generation — fully automated</CardDescription>
+          <CardDescription>Translation · human verification · in-browser playback</CardDescription>
         </CardHeader>
         <CardContent>
           {isLoading ? (
@@ -156,8 +158,39 @@ export default function TranslationCentrePage() {
                             {speakingLang === t.languageCode ? <Pause className="h-3.5 w-3.5" /> : <Mic className="h-3.5 w-3.5" />}
                             {speakingLang === t.languageCode ? "Stop" : "Voice"}
                           </Button>
-                          <Button size="sm" variant="outline" className="flex-1 gap-1"><Download className="h-3.5 w-3.5" /> PDF</Button>
-                          <Button size="sm" variant="ghost" className="flex-1 gap-1"><CheckCheck className="h-3.5 w-3.5" /> Verify</Button>
+                          <Button size="sm" variant="outline" className="flex-1 gap-1" onClick={() => {
+                            downloadPdf(`${t.language}-summary.pdf`, [
+                              `NYAYAFLOW — ${t.language.toUpperCase()} ORDER SUMMARY`,
+                              `Language: ${t.language} (${t.languageCode})`,
+                              `Confidence: ${t.confidence}%`,
+                              `Status: Published`,
+                              "",
+                              t.body,
+                            ]);
+                            toast.success(`${t.language} summary PDF downloaded`);
+                          }}>
+                            <Download className="h-3.5 w-3.5" /> PDF
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant={verified.has(t.languageCode) ? "secondary" : "ghost"}
+                            className="flex-1 gap-1"
+                            onClick={() => {
+                              setVerified((prev) => {
+                                const next = new Set(prev);
+                                if (next.has(t.languageCode)) {
+                                  next.delete(t.languageCode);
+                                  toast.info(`${t.language} verification withdrawn`);
+                                } else {
+                                  next.add(t.languageCode);
+                                  toast.success(`${t.language} translation verified by court reviewer`);
+                                }
+                                return next;
+                              });
+                            }}
+                          >
+                            <CheckCheck className="h-3.5 w-3.5" /> {verified.has(t.languageCode) ? "Verified" : "Verify"}
+                          </Button>
                         </>
                       ) : (
                         <div className="flex w-full items-center gap-2 rounded-lg bg-muted/50 px-3 py-2 text-xs text-muted-foreground">

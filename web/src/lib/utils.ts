@@ -105,3 +105,13 @@ export function daysFromNow(days: number): string {
 export function clamp(value: number, min: number, max: number): number {
   return Math.min(Math.max(value, min), max);
 }
+
+/** True when the logged-in user is a named party on this case. */
+export function partyMatches(userName: string, caseItem: { parties: { petitioner: string; respondent: string } }): boolean {
+  const name = userName.trim().toLowerCase();
+  if (!name) return false;
+  return (
+    caseItem.parties.petitioner.toLowerCase() === name ||
+    caseItem.parties.respondent.toLowerCase() === name
+  );
+}

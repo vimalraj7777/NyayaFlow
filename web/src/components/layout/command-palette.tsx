@@ -39,13 +39,6 @@ const NAV_ACTIONS = [
   { label: "Users & Permissions", href: "/admin/users", icon: Users, shortcut: "G U" },
 ];
 
-const ACTIONS = [
-  { label: "Toggle theme", run: (t: (s: string) => void) => null, icon: Sun },
-  { label: "Switch to dark mode", run: (t: (s: string) => void) => t("dark"), icon: Moon },
-  { label: "Switch to light mode", run: (t: (s: string) => void) => t("light"), icon: Sun },
-  { label: "Generate order summary", run: () => null, icon: Sparkles },
-];
-
 interface CommandPaletteProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -53,7 +46,7 @@ interface CommandPaletteProps {
 
 export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
   const router = useRouter();
-  const { setTheme } = useTheme();
+  const { setTheme, resolvedTheme } = useTheme();
   const { data: cases, isLoading: loadingCases } = useCases();
   const { data: hearings } = useHearings();
   const { session } = useAuth();
@@ -70,12 +63,6 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
       c.type.toLowerCase().includes(q)
     );
   });
-
-  const handleAction = (run: (t: (s: string) => void) => void) => {
-    run(setTheme);
-    onOpenChange(false);
-  };
-
   return (
     <CommandDialog open={open} onOpenChange={onOpenChange}>
       <Command className="rounded-xl">
@@ -142,6 +129,7 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
                 key={c.id}
                 value={`case ${c.caseNumber} ${c.title} ${c.parties.petitioner} ${c.parties.respondent}`}
                 onSelect={() => {
+                  router.push(`/search?q=${encodeURIComponent(c.caseNumber)}`);
                   onOpenChange(false);
                 }}
               >
@@ -156,12 +144,12 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
           <CommandSeparator />
 
           <CommandGroup heading="Actions">
-            <CommandItem value="toggle theme dark light" onSelect={() => handleAction((t) => t("dark"))}>
-              <Sun className="h-4 w-4" />
-              Toggle theme
+            <CommandItem value="toggle theme dark light" onSelect={() => { onOpenChange(false); setTheme(resolvedTheme === "dark" ? "light" : "dark"); }}>
+              {resolvedTheme === "dark" ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+              {resolvedTheme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
               <CommandShortcut>⌘⇧T</CommandShortcut>
             </CommandItem>
-            <CommandItem value="generate order summary ai" onSelect={() => handleAction(() => null)}>
+            <CommandItem value="generate order summary ai" onSelect={() => { onOpenChange(false); router.push("/orders/new"); }}>
               <Sparkles className="h-4 w-4" />
               Generate order summary with AI
               <CommandShortcut>⌘O</CommandShortcut>

@@ -12,6 +12,7 @@ import {
   Gavel,
   Landmark,
   Languages,
+  Loader2,
   Sparkles,
   Scale,
   TrendingDown,
@@ -26,9 +27,11 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Progress } from "@/components/ui/progress";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ChartLegend, DonutChart, TrendAreaChart, WorkloadBarChart } from "@/components/charts/charts";
-import { useDashboardMetrics, useHearings } from "@/hooks/use-data";
+import { useDashboardMetrics, useHearings, useCases, useAiSchedule } from "@/hooks/use-data";
 import { useAuth } from "@/lib/auth-context";
-import { formatTime, relativeTime } from "@/lib/utils";
+import { formatTime, relativeTime, partyMatches } from "@/lib/utils";
+import type { Hearing } from "@/lib/types";
+import { toast } from "sonner";
 
 const NAVY = "#0a1128";
 const ROYAL = "#2749c9";
@@ -37,31 +40,103 @@ const BRIGHT = "#38bdf8";
 const EMERALD = "#10b981";
 
 export default function DashboardPage() {
-  const { data, isLoading } = useDashboardMetrics();
+  const { data, isLoading, isError, refetch } = useDashboardMetrics();
   const { data: hearings } = useHearings();
+  const { data: cases } = useCases();
   const { session } = useAuth();
   const role = session?.user.role;
+  const schedule = useAiSchedule();
+  const [hearingTab, setHearingTab] = React.useState("all");
+  const [lang, setLang] = React.useState<"en" | "hi">("en");
+
+  const name = session?.user.name ?? "";
+  const firstName = name.split(" ")[0] ?? "there";
+  const nameParts = name.split(" ").filter((p) => p.length > 2);
+  const isBenchHearing = (h: Hearing) =>
+    nameParts.length === 0 || nameParts.some((p) => h.judgeName.toLowerCase().includes(p.toLowerCase()));
+
+  const hearingsList = (hearings ?? data?.hearingsToday ?? []) as Hearing[];
+  const benchHearings = role === "JUDGE" ? hearingsList.filter(isBenchHearing) : [];
+  const hearingsTodayCount = benchHearings.length || hearingsList.length;
+  const reviewCount = (data?.recentOrders ?? []).filter((o) => o.status === "REVIEW").length;
+  const conflictCount = data?.conflicts?.length ?? 0;
+
+  const myCases = (cases ?? []).filter((c) => partyMatches(name, c));
+  const myHearing = role === "LITIGANT"
+    ? hearingsList.find((h) => myCases.some((c) => c.id === h.caseId || c.caseNumber === h.caseNumber || c.title === h.title))
+    : undefined;
+
+  const headerDescription =
+    role === "JUDGE"
+      ? `Your bench has ${hearingsTodayCount} hearing${hearingsTodayCount === 1 ? "" : "s"} today. ${reviewCount} order summary${reviewCount === 1 ? "" : "s"} await${reviewCount === 1 ? "s" : ""} review.`
+      : role === "LAWYER"
+        ? `There ${hearingsTodayCount === 1 ? "is" : "are"} ${hearingsTodayCount} hearing${hearingsTodayCount === 1 ? "" : "s"} on the current cause list${conflictCount > 0 ? ` and ${conflictCount} scheduling conflict${conflictCount === 1 ? "" : "s"} flagged` : ""}.`
+        : role === "LITIGANT"
+          ? myHearing
+            ? `Your case ${myHearing.caseNumber} is listed today at ${formatTime(myHearing.time)}.`
+            : myCases.length > 0
+              ? `${myCases.length} case${myCases.length === 1 ? "" : "s"} on record for you.`
+              : "No cases on record for your account yet."
+          : "Live judicial operations across the High Court of Delhi.";
+
+  const filteredHearings = (hearings ?? data?.hearingsToday ?? []).filter((h) => {
+    if (hearingTab === "ongoing") return h.status === "IN_PROGRESS";
+    if (hearingTab === "scheduled") return h.status === "SCHEDULED";
+    return true;
+  });
+
+  if (isError || (!isLoading && !data)) {
+    return (
+      <div className="space-y-6">
+        <PageHeader title="Dashboard" description="Live judicial operations across the High Court of Delhi." />
+        <Card>
+          <CardContent className="flex flex-col items-center gap-4 py-16 text-center">
+            <div className="flex h-12 w-12 items-center justify-center rounded-full bg-destructive/10 text-destructive">
+              <AlertTriangle className="h-6 w-6" />
+            </div>
+            <div className="space-y-1">
+              <p className="font-display text-base font-semibold">Couldn't load dashboard data</p>
+              <p className="max-w-sm text-sm text-muted-foreground">
+                The registry API didn't respond. Check that the backend is running and signed in, then try again.
+              </p>
+            </div>
+            <Button variant="outline" size="sm" onClick={() => void refetch()}>
+              Retry
+            </Button>
+          </CardContent>
+        </Card>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-6">
       <PageHeader
-        title={`Welcome back, ${session?.user.name.split(" ")[0]}`}
-        description={
-          role === "JUDGE"
-            ? "Your bench has 6 hearings today across 2 courtrooms. 1 order summary awaits review."
-            : role === "LAWYER"
-              ? "You have 4 hearings today and 1 scheduling conflict to resolve."
-              : role === "LITIGANT"
-                ? "Your case WP(C) 4521/2025 is listed for hearing today at 11:30 AM."
-                : "Live judicial operations across the High Court of Delhi."
-        }
+        title={`Welcome back, ${firstName}`}
+        description={headerDescription}
         actions={
           <>
-            <Button variant="outline" size="sm" className="gap-1.5">
-              <Languages className="h-3.5 w-3.5" /> हिंदी
+            <Button
+              variant="outline"
+              size="sm"
+              className="gap-1.5"
+              onClick={() => {
+                const next = lang === "en" ? "hi" : "en";
+                setLang(next);
+                toast.info(next === "hi" ? "Interface language: हिंदी" : "Interface language: English");
+              }}
+            >
+              <Languages className="h-3.5 w-3.5" /> {lang === "en" ? "हिंदी" : "EN"}
             </Button>
-            <Button variant="primary" size="sm" className="gap-1.5">
-              <Sparkles className="h-3.5 w-3.5" /> Auto-schedule
+            <Button
+              variant="primary"
+              size="sm"
+              className="gap-1.5"
+              onClick={() => schedule.mutate()}
+              disabled={schedule.isPending}
+            >
+              {schedule.isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Sparkles className="h-3.5 w-3.5" />}
+              {schedule.isPending ? "Optimising…" : "Auto-schedule"}
             </Button>
           </>
         }
@@ -204,15 +279,15 @@ export default function DashboardPage() {
             </div>
             <div className="mt-4 grid grid-cols-3 gap-2 border-t border-border/60 pt-3 text-center">
               <div>
-                <p className="font-display text-lg font-bold">94%</p>
+                <p className="font-display text-lg font-bold">{data?.litigantEngagement ?? "—"}%</p>
                 <p className="text-[11px] text-muted-foreground">Citizen engagement</p>
               </div>
               <div>
-                <p className="font-display text-lg font-bold">36</p>
+                <p className="font-display text-lg font-bold">{data?.translationsToday ?? "—"}</p>
                 <p className="text-[11px] text-muted-foreground">Translations today</p>
               </div>
               <div>
-                <p className="font-display text-lg font-bold">3</p>
+                <p className="font-display text-lg font-bold">{conflictCount}</p>
                 <p className="text-[11px] text-muted-foreground">Active conflicts</p>
               </div>
             </div>
@@ -227,7 +302,7 @@ export default function DashboardPage() {
               <CardTitle>Today's Hearings</CardTitle>
               <CardDescription>Live cause list — updates in real time</CardDescription>
             </div>
-            <Tabs defaultValue="all" className="hidden sm:block">
+            <Tabs value={hearingTab} onValueChange={setHearingTab} className="hidden sm:block">
               <TabsList>
                 <TabsTrigger value="all">All</TabsTrigger>
                 <TabsTrigger value="ongoing">Ongoing</TabsTrigger>
@@ -246,7 +321,7 @@ export default function DashboardPage() {
               <div className="divide-y divide-border/60">
                 {isLoading
                   ? Array.from({ length: 6 }).map((_, i) => <Skeleton key={i} className="mx-4 my-3 h-12 rounded-lg" />)
-                  : (hearings ?? data?.hearingsToday ?? []).slice(0, 6).map((h, i) => (
+                  : filteredHearings.slice(0, 6).map((h, i) => (
                       <motion.div
                         key={h.id}
                         initial={{ opacity: 0, x: -8 }}

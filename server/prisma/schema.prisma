@@ -30,21 +30,111 @@ enum UserStatus {
 }
 
 model User {
-  id                String    @id @default(cuid())
+  id                String             @id @default(cuid())
   name              String
-  email             String    @unique
+  email             String             @unique
   passwordHash      String
-  role              Role      @default(LITIGANT)
+  role              Role               @default(LITIGANT)
   title             String?
   courtId           String?
-  phone             String?
-  twoFactorEnabled  Boolean   @default(true)
-  status            UserStatus @default(ACTIVE)
-  lastActiveAt      DateTime  @default(now())
-  createdAt         DateTime  @default(now())
-  hearingsAsParty   Hearing[] @relation("PartyA")
+  phone             String?            @unique
+  twoFactorEnabled  Boolean            @default(true)
+  status            UserStatus         @default(ACTIVE)
+  lastActiveAt      DateTime           @default(now())
+  createdAt         DateTime           @default(now())
+  hearingsAsParty   Hearing[]          @relation("PartyA")
   orders            Order[]
   activities        Activity[]
+  otpVerifications  OTPVerification[]
+  authSessions      AuthSession[]
+  refreshTokens     RefreshToken[]
+}
+
+// A single login attempt that requires OTP verification. The OTP itself is
+// stored ONLY as an HMAC-SHA256 hash — the plaintext code never touches the
+// database. Transactions expire and are invalidated on resend/consumption.
+model OTPVerification {
+  id            String    @id
+  userId        String
+  user          User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  identifier    String
+  channel       String
+  otpHash       String
+  attempts      Int       @default(0)
+  maxAttempts   Int       @default(5)
+  expiresAt     DateTime
+  cooldownUntil DateTime?
+  consumedAt    DateTime?
+  locked        Boolean   @default(false)
+  createdAt     DateTime  @default(now())
+  ip            String?
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+// Server-side record of a successful login / verified OTP.
+model AuthSession {
+  id           String          @id @default(cuid())
+  userId       String
+  user         User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  ip           String?
+  userAgent    String?
+  expiresAt    DateTime
+  revokedAt    DateTime?
+  createdAt    DateTime        @default(now())
+  refreshTokens RefreshToken[]
+
+  @@index([userId])
+}
+
+// Refresh tokens are stored as SHA-256 hashes only. Each token is single-use
+// and rotated on every refresh.
+model RefreshToken {
+  id         String       @id @default(cuid())
+  tokenHash  String       @unique
+  userId     String
+  user       User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  sessionId  String?
+  session    AuthSession? @relation(fields: [sessionId], references: [id], onDelete: SetNull)
+  expiresAt  DateTime
+  revokedAt  DateTime?
+  createdAt  DateTime     @default(now())
+
+  @@index([userId])
+}
+
+// Record of every login/OTP attempt (successful or not) for audit and abuse
+// analysis.
+model LoginAttempt {
+  id         String    @id @default(cuid())
+  identifier String
+  userId     String?
+  ip         String?
+  status     String
+  reason     String?
+  createdAt  DateTime  @default(now())
+
+  @@index([identifier, createdAt])
+  @@index([ip, createdAt])
+  @@index([userId, createdAt])
+}
+
+// Structured, append-only audit log for authentication and security events.
+model AuditLog {
+  id        String   @id @default(cuid())
+  actorId   String?
+  actor     String
+  action    String
+  resource  String?
+  ip        String?
+  severity  String
+  status    String
+  metadata  Json?
+  createdAt DateTime @default(now())
+
+  @@index([createdAt])
+  @@index([actorId, createdAt])
 }
 
 model Court {
@@ -107,6 +197,41 @@ model Case {
   summary    String?
   hearings   Hearing[]
   orders     Order[]
+  documents  Document[]
+}
+
+// Uploaded case documents (filings, evidence, orders received). Binary bytes
+// live on the configured storage provider; only metadata is persisted here.
+model Document {
+  id          String    @id @default(cuid())
+  caseId      String
+  case        Case      @relation(fields: [caseId], references: [id])
+  title       String
+  kind        String
+  mimeType    String
+  sizeBytes   Int
+  uploadedBy  String
+  url         String
+  uploadedAt  DateTime  @default(now())
+
+  @@index([caseId])
+}
+
+model AudioFile {
+  id           String   @id @default(cuid())
+  orderId      String
+  order        Order    @relation(fields: [orderId], references: [id])
+  caseNumber   String
+  languageCode String
+  language     String
+  title        String
+  status       String   @default("QUEUED")
+  provider     String
+  durationSec  Int
+  url          String
+  createdAt    DateTime @default(now())
+
+  @@index([orderId])
 }
 
 model Hearing {
@@ -151,6 +276,7 @@ model Order {
   case       Case     @relation(fields: [caseId], references: [id])
   user       User?    @relation(fields: [userId], references: [id])
   translations Translation[]
+  audioFiles AudioFile[]
 }
 
 model Translation {

@@ -2,27 +2,30 @@
 
 import * as React from "react";
 import { motion } from "framer-motion";
-import { Briefcase, CalendarClock, CheckCircle2, ChevronRight, Clock3, Download, FileText, MapPin, Scale, Sparkles, TrendingUp, Users } from "lucide-react";
+import { Briefcase, CalendarClock, CheckCircle2, ChevronRight, Download, FileText, Languages, MapPin, MessageSquareText, Scale, Search, ShieldAlert, Sparkles } from "lucide-react";
 import Link from "next/link";
 import { PageHeader } from "@/components/shared/page-header";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { useCases, useHearings, useOrders } from "@/hooks/use-data";
+import { useCases, useHearings, useOrders, useConflicts } from "@/hooks/use-data";
 import { formatDate, relativeTime, cn } from "@/lib/utils";
-
-const MY_FIRMS = ["Karan Mehta", "Shreya Iyer", "Aditya Rao", "Nandini Ghosh", "Rahul Kapoor", "Tanvi Joshi", "Ishaan Verma", "Sana Khan"];
+import { downloadIcs, openAssistant } from "@/lib/download";
+import { toast } from "sonner";
 
 export default function AdvocatePage() {
   const { data: allCases, isLoading } = useCases();
   const { data: hearings } = useHearings();
   const { data: orders } = useOrders();
+  const { data: conflicts } = useConflicts();
   const [filter, setFilter] = React.useState<string>("all");
+  const [query, setQuery] = React.useState("");
 
-  const myCases = (allCases ?? []).slice(0, 12);
-  const myHearings = (hearings ?? []).slice(0, 6);
-  const myOrders = (orders ?? []).slice(0, 3);
+  const myCases = allCases ?? [];
+  const myHearings = hearings ?? [];
+  const myOrders = orders ?? [];
+  const myConflicts = conflicts ?? [];
 
   const byStatus: Record<string, number> = {
     PENDING: myCases.filter((c) => c.status === "PENDING").length,
@@ -31,37 +34,66 @@ export default function AdvocatePage() {
     DISPOSED: myCases.filter((c) => c.status === "DISPOSED").length,
   };
 
-  const visible = filter === "all" ? myCases : myCases.filter((c) => c.status === filter);
-  const todayCount = myHearings.length;
-  const hearingsToday = myHearings.filter((h) => h.date === hearings?.[0]?.date).length;
+  const visible = myCases.filter((c) => {
+    const matchesStatus = filter === "all" || c.status === filter;
+    const q = query.toLowerCase();
+    const matchesQuery = !q || `${c.caseNumber} ${c.title} ${c.parties.petitioner} ${c.parties.respondent}`.toLowerCase().includes(q);
+    return matchesStatus && matchesQuery;
+  });
+
+  const todayDate = myHearings[0]?.date;
+  const hearingsToday = myHearings.filter((h) => h.date === todayDate).length;
 
   return (
     <div className="space-y-6">
       <PageHeader
         title="Advocate Desk"
-        description="Your cases, hearings and filings across every bench — with deadlines auto-tracked by AI."
+        description="Registry-wide matters, hearings and order summaries — searchable from one place."
         actions={
           <>
-            <Button variant="outline" size="sm" className="gap-1.5"><Download className="h-3.5 w-3.5" /> Export calendar</Button>
-            <Button variant="primary" size="sm" className="gap-1.5"><Sparkles className="h-3.5 w-3.5" /> Ask AI</Button>
+            <Button
+              variant="outline"
+              size="sm"
+              className="gap-1.5"
+              onClick={() => {
+                downloadIcs("court-calendar.ics", myHearings.map((h) => ({
+                  summary: `${h.caseNumber} — ${h.title}`,
+                  description: `${h.judgeName} · ${h.type} · ${h.durationMins} min${h.conflict ? " · CONFLICT FLAGGED" : ""}`,
+                  location: h.courtroom,
+                  start: new Date(h.date).toISOString(),
+                })));
+                toast.success(`Exported ${myHearings.length} hearings to your calendar`);
+              }}
+            >
+              <Download className="h-3.5 w-3.5" /> Export calendar
+            </Button>
+            <Button variant="primary" size="sm" className="gap-1.5" onClick={openAssistant}>
+              <Sparkles className="h-3.5 w-3.5" /> Ask AI
+            </Button>
           </>
         }
       />
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <Stat icon={<Briefcase className="h-4 w-4" />} label="Active matters" value={String(myCases.length)} sub="across all benches" tint="from-brand-royal to-brand-electric" />
-        <Stat icon={<CalendarClock className="h-4 w-4" />} label="Hearings today" value={String(hearingsToday)} sub="in the current cause list" tint="from-emerald-500 to-teal-500" />
-        <Stat icon={<Clock3 className="h-4 w-4" />} label="Deadlines this week" value="4" sub="filed automatically" tint="from-amber-500 to-orange-500" />
-        <Stat icon={<TrendingUp className="h-4 w-4" />} label="Matter outcomes" value="82%" sub="favourable this quarter" tint="from-violet-500 to-fuchsia-500" />
+        <Stat icon={<Briefcase className="h-4 w-4" />} label="Cases in registry" value={String(myCases.length)} sub="searchable matters" tint="from-brand-royal to-brand-electric" />
+        <Stat icon={<CalendarClock className="h-4 w-4" />} label="Hearings in list" value={String(hearingsToday)} sub="current cause list" tint="from-emerald-500 to-teal-500" />
+        <Stat icon={<FileText className="h-4 w-4" />} label="Order summaries" value={String(myOrders.length)} sub="AI-drafted and published" tint="from-amber-500 to-orange-500" />
+        <Stat icon={<ShieldAlert className="h-4 w-4" />} label="Scheduling conflicts" value={String(myConflicts.length)} sub="flagged by the AI scheduler" tint="from-violet-500 to-fuchsia-500" />
       </div>
 
       <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <Scale className="h-4 w-4 text-brand-electric" /> My matters
-            <span className="text-xs font-normal text-muted-foreground">{visible.length} shown</span>
-          </CardTitle>
-          <CardDescription>Filter by case status</CardDescription>
+        <CardHeader className="flex-row items-center justify-between space-y-0">
+          <div>
+            <CardTitle className="flex items-center gap-2">
+              <Scale className="h-4 w-4 text-brand-electric" /> Case registry
+              <span className="text-xs font-normal text-muted-foreground">{visible.length} of {myCases.length} shown</span>
+            </CardTitle>
+            <CardDescription>Search by case number, title or party</CardDescription>
+          </div>
+          <div className="relative">
+            <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+            <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search matters…" className="h-9 w-64 rounded-lg border border-border bg-card/60 pl-9 pr-3 text-sm outline-none focus:border-brand-electric" />
+          </div>
         </CardHeader>
         <CardContent>
           <div className="mb-4 flex flex-wrap gap-1.5">
@@ -109,14 +141,14 @@ export default function AdvocatePage() {
                       <span className="rounded-lg bg-muted/60 px-2.5 py-1 text-[11px] font-medium text-muted-foreground">{formatDate(c.nextHearing)}</span>
                     )}
                     <Button size="sm" variant="ghost" className="gap-1 text-brand-electric" asChild>
-                      <Link href="#">
+                      <Link href={`/search?q=${encodeURIComponent(c.caseNumber)}`}>
                         Open <ChevronRight className="h-3.5 w-3.5" />
                       </Link>
                     </Button>
                   </div>
                 </motion.div>
               ))}
-              {visible.length === 0 && <p className="p-6 text-center text-sm text-muted-foreground">No matters in this category.</p>}
+              {visible.length === 0 && <p className="p-6 text-center text-sm text-muted-foreground">No matters match your filters.</p>}
             </div>
           )}
         </CardContent>
@@ -145,6 +177,7 @@ export default function AdvocatePage() {
                 {h.conflict && <Badge variant="destructive">Conflict</Badge>}
               </div>
             ))}
+            {myHearings.length === 0 && <p className="py-4 text-center text-xs text-muted-foreground">No hearings in the current cause list.</p>}
           </CardContent>
         </Card>
 
@@ -153,7 +186,7 @@ export default function AdvocatePage() {
             <CardTitle className="flex items-center gap-2">
               <FileText className="h-4 w-4 text-brand-electric" /> Recent order summaries
             </CardTitle>
-            <CardDescription>Plain-language updates for your clients</CardDescription>
+            <CardDescription>Plain-language updates, AI-drafted and human-reviewed</CardDescription>
           </CardHeader>
           <CardContent className="space-y-2.5 pt-0">
             {myOrders.map((o) => (
@@ -166,6 +199,7 @@ export default function AdvocatePage() {
                 <ChevronRight className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
               </Link>
             ))}
+            {myOrders.length === 0 && <p className="py-4 text-center text-xs text-muted-foreground">No order summaries generated yet.</p>}
           </CardContent>
         </Card>
       </div>
@@ -173,24 +207,23 @@ export default function AdvocatePage() {
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
-            <Users className="h-4 w-4 text-brand-electric" /> Chambers
+            <Sparkles className="h-4 w-4 text-brand-electric" /> Practice tools
           </CardTitle>
-          <CardDescription>Colleagues sharing the same matters</CardDescription>
+          <CardDescription>Everything you need, one click away</CardDescription>
         </CardHeader>
-        <CardContent>
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            {MY_FIRMS.slice(0, 4).map((lawyer, i) => (
-              <div key={lawyer} className="flex items-center gap-3 rounded-xl border p-3">
-                <div className={cn("flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-[11px] font-bold text-white", ["bg-brand-royal", "bg-brand-electric", "bg-emerald-500", "bg-violet-500"][i])}>
-                  {lawyer.split(" ").map((p) => p[0]).join("")}
-                </div>
-                <div className="min-w-0">
-                  <p className="truncate text-sm font-medium">{lawyer}</p>
-                  <p className="truncate text-[11px] text-muted-foreground">{["Constitutional", "Commercial", "Criminal", "Family"][i]} law · {[34, 27, 41, 22][i]} cases</p>
-                </div>
-              </div>
-            ))}
-          </div>
+        <CardContent className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <Link href="/search" className="flex items-center gap-3 rounded-xl bg-muted/50 p-3 text-sm transition-colors hover:bg-muted">
+            <Search className="h-4 w-4 text-brand-electric" /> Semantic search <ChevronRight className="ml-auto h-4 w-4 text-muted-foreground" />
+          </Link>
+          <Link href="/orders/translations" className="flex items-center gap-3 rounded-xl bg-muted/50 p-3 text-sm transition-colors hover:bg-muted">
+            <Languages className="h-4 w-4 text-violet-500" /> Translation Centre <ChevronRight className="ml-auto h-4 w-4 text-muted-foreground" />
+          </Link>
+          <Link href="/notifications" className="flex items-center gap-3 rounded-xl bg-muted/50 p-3 text-sm transition-colors hover:bg-muted">
+            <MessageSquareText className="h-4 w-4 text-emerald-500" /> Notifications <ChevronRight className="ml-auto h-4 w-4 text-muted-foreground" />
+          </Link>
+          <button type="button" onClick={openAssistant} className="flex items-center gap-3 rounded-xl bg-muted/50 p-3 text-left text-sm transition-colors hover:bg-muted">
+            <Sparkles className="h-4 w-4 text-amber-500" /> Ask AI assistant <ChevronRight className="ml-auto h-4 w-4 text-muted-foreground" />
+          </button>
         </CardContent>
       </Card>
     </div>

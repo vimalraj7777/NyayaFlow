@@ -44,10 +44,12 @@ jobs:
           node dist/index.js &
           sleep 3
           curl -fsS http://localhost:4000/health
-          curl -fsS http://localhost:4000/api/dashboard/metrics | head -c 200
-          curl -fsS -X POST http://localhost:4000/api/auth/login \
+          TOKEN=$(curl -fsS -X POST http://localhost:4000/api/auth/login \
             -H "Content-Type: application/json" \
-            -d '{"email":"aisha@nyayaflow.nic.in","password":"password123"}' | head -c 120
+            -d '{"identifier":"aisha@nyayaflow.nic.in","password":"nyayaflow123"}' \
+            | node -e "let d='';process.stdin.on('data',c=>d+=c).on('end',()=>console.log(JSON.parse(d).token))")
+          curl -fsS -H "Authorization: Bearer $TOKEN" \
+            http://localhost:4000/api/dashboard/metrics | head -c 200
 
   docker:
     name: Docker build (web + api)

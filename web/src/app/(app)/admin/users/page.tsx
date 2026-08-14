@@ -2,13 +2,15 @@
 
 import * as React from "react";
 import { motion } from "framer-motion";
-import { ArrowUpRight, Ban, ChevronLeft, ChevronRight, KeyRound, Mail, Plus, Search, ShieldCheck, UserCog, UserPlus } from "lucide-react";
+import { useQueryClient } from "@tanstack/react-query";
+import { Ban, ChevronLeft, ChevronRight, KeyRound, Loader2, Mail, Plus, Search, ShieldCheck, UserCog, UserPlus } from "lucide-react";
 import { PageHeader } from "@/components/shared/page-header";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAdminUsers } from "@/hooks/use-data";
+import { api, ApiError } from "@/lib/api/client";
 import { relativeTime, cn } from "@/lib/utils";
 import { toast } from "sonner";
 import type { AdminUser } from "@/lib/mock/data";
@@ -25,12 +27,55 @@ const ROLE_STYLES: Record<string, string> = {
 const PAGE_SIZE = 8;
 
 export default function AdminUsersPage() {
+  const qc = useQueryClient();
   const { data: users, isLoading } = useAdminUsers();
   const [query, setQuery] = React.useState("");
   const [roleFilter, setRoleFilter] = React.useState("all");
   const [page, setPage] = React.useState(1);
-  const [selected, setSelected] = React.useState<string[]>([]);
+  const [busyId, setBusyId] = React.useState<string | null>(null);
   const [inviteOpen, setInviteOpen] = React.useState(false);
+  const [inviteName, setInviteName] = React.useState("");
+  const [inviteEmail, setInviteEmail] = React.useState("");
+  const [inviteRole, setInviteRole] = React.useState("STAFF");
+  const [inviting, setInviting] = React.useState(false);
+  const [tempPassword, setTempPassword] = React.useState<string | null>(null);
+
+  const invalidate = () => qc.invalidateQueries({ queryKey: ["admin", "users"] });
+
+  const toggleSuspend = async (u: AdminUser) => {
+    const nextStatus = u.status === "SUSPENDED" ? "ACTIVE" : "SUSPENDED";
+    setBusyId(u.id);
+    try {
+      await api.admin.updateUser(u.id, { status: nextStatus });
+      invalidate();
+      toast.success(nextStatus === "SUSPENDED" ? `${u.name} suspended — access revoked immediately` : `${u.name} reactivated`);
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : "Could not update user status");
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const sendInvite = async () => {
+    if (!inviteName.trim() || !inviteEmail.trim()) {
+      toast.error("Name and email are required");
+      return;
+    }
+    setInviting(true);
+    setTempPassword(null);
+    try {
+      const res = await api.admin.createUser({ name: inviteName.trim(), email: inviteEmail.trim(), role: inviteRole });
+      setTempPassword(res.temporaryPassword ?? null);
+      invalidate();
+      setInviteName("");
+      setInviteEmail("");
+      toast.success("User created");
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : "Could not create user");
+    } finally {
+      setInviting(false);
+    }
+  };
 
   const filtered = (users ?? []).filter((u) => {
     const q = query.toLowerCase();
@@ -46,13 +91,6 @@ export default function AdminUsersPage() {
     setPage(1);
   }, [query, roleFilter]);
 
-  const toggleSelect = (id: string) =>
-    setSelected((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]));
-
-  const toggleSuspend = (u: AdminUser) => {
-    toast.success(`${u.name} ${u.status === "ACTIVE" ? "suspended" : "reactivated"}`);
-  };
-
   return (
     <div className="space-y-6">
       <PageHeader
@@ -61,7 +99,7 @@ export default function AdminUsersPage() {
         breadcrumbs={[{ label: "Admin", href: "/admin" }, { label: "Users" }]}
         actions={
           <Button variant="primary" size="sm" className="gap-1.5" onClick={() => setInviteOpen(true)}>
-            <UserPlus className="h-3.5 w-3.5" /> Invite user
+            <UserPlus className="h-3.5 w-3.5" /> Add user
           </Button>
         }
       />
@@ -105,13 +143,6 @@ export default function AdminUsersPage() {
                   transition={{ delay: i * 0.03 }}
                   className={cn("flex items-center gap-3 p-3 transition-colors hover:bg-accent/40", i > 0 && "border-t border-border/60")}
                 >
-                  <input
-                    type="checkbox"
-                    checked={selected.includes(u.id)}
-                    onChange={() => toggleSelect(u.id)}
-                    className="h-4 w-4 shrink-0 rounded border-border accent-brand-electric"
-                    aria-label={`Select ${u.name}`}
-                  />
                   <div className={cn("flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-[11px] font-bold text-white", ["bg-brand-royal", "bg-brand-electric", "bg-emerald-500", "bg-violet-500", "bg-rose-500", "bg-sky-500"][u.name.length % 6])}>
                     {u.name.split(" ").map((p) => p[0]).slice(0, 2).join("")}
                   </div>
@@ -129,11 +160,11 @@ export default function AdminUsersPage() {
                     ) : (
                       <span className="flex items-center gap-1 text-[11px] text-amber-500"><KeyRound className="h-3 w-3" /> MFA off</span>
                     )}
-                    <Badge variant={u.status === "ACTIVE" ? "success" : "destructive"} className="capitalize">{u.status.toLowerCase()}</Badge>
+                    <Badge variant={u.status === "SUSPENDED" ? "destructive" : "success"} className="capitalize">{u.status.toLowerCase()}</Badge>
                   </div>
                   <span className="hidden w-24 shrink-0 text-right text-[11px] text-muted-foreground lg:block">{relativeTime(u.lastActiveAt)}</span>
-                  <Button size="icon-sm" variant="ghost" onClick={() => toggleSuspend(u)} aria-label={`Toggle ${u.name} status`}>
-                    <Ban className={cn("h-4 w-4", u.status === "SUSPENDED" && "text-emerald-500")} />
+                  <Button size="icon-sm" variant="ghost" onClick={() => toggleSuspend(u)} disabled={busyId === u.id} aria-label={`Toggle ${u.name} status`} title={u.status === "SUSPENDED" ? "Reactivate user" : "Suspend user"}>
+                    {busyId === u.id ? <Loader2 className="h-4 w-4 animate-spin" /> : <Ban className={cn("h-4 w-4", u.status === "SUSPENDED" && "text-emerald-500")} />}
                   </Button>
                 </motion.div>
               ))}
@@ -142,9 +173,7 @@ export default function AdminUsersPage() {
           )}
 
           <div className="mt-4 flex items-center justify-between">
-            <p className="text-xs text-muted-foreground">
-              {selected.length > 0 ? `${selected.length} selected` : `Page ${page} of ${totalPages}`}
-            </p>
+            <p className="text-xs text-muted-foreground">Page {page} of {totalPages}</p>
             <div className="flex items-center gap-1.5">
               <Button size="icon-sm" variant="outline" disabled={page <= 1} onClick={() => setPage((p) => p - 1)} aria-label="Previous page">
                 <ChevronLeft className="h-4 w-4" />
@@ -216,33 +245,38 @@ export default function AdminUsersPage() {
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-sm" onClick={() => setInviteOpen(false)}>
           <div className="w-full max-w-md rounded-2xl border bg-background p-6 shadow-lift" onClick={(e) => e.stopPropagation()}>
             <div className="flex items-center justify-between">
-              <h3 className="font-display text-lg font-bold">Invite a user</h3>
+              <h3 className="font-display text-lg font-bold">Add a user</h3>
               <button onClick={() => setInviteOpen(false)} className="rounded-lg p-1 text-muted-foreground hover:bg-accent" aria-label="Close">✕</button>
             </div>
-            <p className="mt-1 text-xs text-muted-foreground">They will receive an email with a secure one-time invite link.</p>
+            <p className="mt-1 text-xs text-muted-foreground">The user will receive a secure one-time password to sign in.</p>
             <div className="mt-4 space-y-3">
               <div>
                 <label className="mb-1 block text-xs font-medium">Full name</label>
-                <input className="h-10 w-full rounded-xl border border-border bg-card/60 px-3 text-sm outline-none focus:border-brand-electric" placeholder="e.g. Kavita Rao" />
+                <input value={inviteName} onChange={(e) => setInviteName(e.target.value)} className="h-10 w-full rounded-xl border border-border bg-card/60 px-3 text-sm outline-none focus:border-brand-electric" placeholder="e.g. Kavita Rao" />
               </div>
               <div>
                 <label className="mb-1 block text-xs font-medium">Work email</label>
-                <input className="h-10 w-full rounded-xl border border-border bg-card/60 px-3 text-sm outline-none focus:border-brand-electric" placeholder="name@court.nic.in" />
+                <input value={inviteEmail} onChange={(e) => setInviteEmail(e.target.value)} className="h-10 w-full rounded-xl border border-border bg-card/60 px-3 text-sm outline-none focus:border-brand-electric" placeholder="name@court.nic.in" />
               </div>
               <div>
                 <label className="mb-1 block text-xs font-medium">Role</label>
-                <select className="h-10 w-full rounded-xl border border-border bg-card/60 px-3 text-sm outline-none focus:border-brand-electric">
+                <select value={inviteRole} onChange={(e) => setInviteRole(e.target.value)} className="h-10 w-full rounded-xl border border-border bg-card/60 px-3 text-sm outline-none focus:border-brand-electric">
                   {Object.keys(ROLE_STYLES).map((r) => <option key={r} value={r}>{r}</option>)}
                 </select>
               </div>
-              <label className="flex items-center gap-2 text-xs text-muted-foreground">
-                <input type="checkbox" defaultChecked className="h-4 w-4 accent-brand-electric" /> Require multi-factor authentication
-              </label>
+              {tempPassword && (
+                <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/5 p-3 text-xs">
+                  <p className="font-semibold text-emerald-600 dark:text-emerald-400">Temporary password</p>
+                  <code className="mt-1 block break-all font-mono text-sm">{tempPassword}</code>
+                  <p className="mt-1 text-muted-foreground">Share this securely. The user must change it on first sign-in.</p>
+                </div>
+              )}
             </div>
             <div className="mt-5 flex justify-end gap-2">
-              <Button variant="outline" size="sm" onClick={() => setInviteOpen(false)}>Cancel</Button>
-              <Button variant="primary" size="sm" className="gap-1.5" onClick={() => { setInviteOpen(false); toast.success("Invitation sent"); }}>
-                <Mail className="h-3.5 w-3.5" /> Send invite
+              <Button variant="outline" size="sm" onClick={() => { setInviteOpen(false); setTempPassword(null); }}>Close</Button>
+              <Button variant="primary" size="sm" className="gap-1.5" onClick={sendInvite} disabled={inviting}>
+                {inviting ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Mail className="h-3.5 w-3.5" />}
+                {tempPassword ? "Add another" : "Create user"}
               </Button>
             </div>
           </div>

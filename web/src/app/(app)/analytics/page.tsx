@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { motion } from "framer-motion";
-import { Activity, ArrowDownRight, ArrowUpRight, Award, BarChart3, Download, Globe2, Landmark, Scale, Sparkles, TrendingUp } from "lucide-react";
+import { Activity, AlertTriangle, ArrowDownRight, ArrowUpRight, Award, BarChart3, Download, Globe2, Landmark, Scale, Sparkles, TrendingUp } from "lucide-react";
 import { PageHeader } from "@/components/shared/page-header";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -10,6 +10,8 @@ import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ChartLegend, DonutChart, TrendAreaChart, WorkloadBarChart } from "@/components/charts/charts";
 import { useDashboardMetrics, useCases } from "@/hooks/use-data";
+import { downloadCsv, downloadPdf } from "@/lib/download";
+import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 
 const ROYAL = "#2749c9";
@@ -21,9 +23,31 @@ const ROSE = "#f43f5e";
 const SLATE = "#94a3b8";
 
 export default function AnalyticsPage() {
-  const { data, isLoading } = useDashboardMetrics();
+  const { data, isLoading, isError, refetch } = useDashboardMetrics();
   const { data: allCases } = useCases();
   const [range, setRange] = React.useState("12M");
+
+  if (isError || (!isLoading && !data)) {
+    return (
+      <div className="space-y-6">
+        <PageHeader title="Judicial Analytics" description="Institutional performance, workload balancing and impact across courts — refreshed daily." />
+        <Card>
+          <CardContent className="flex flex-col items-center gap-4 py-16 text-center">
+            <div className="flex h-12 w-12 items-center justify-center rounded-full bg-destructive/10 text-destructive">
+              <AlertTriangle className="h-6 w-6" />
+            </div>
+            <div className="space-y-1">
+              <p className="font-display text-base font-semibold">Couldn't load analytics data</p>
+              <p className="max-w-sm text-sm text-muted-foreground">
+                The registry API didn't respond. Check that the backend is running and signed in, then try again.
+              </p>
+            </div>
+            <Button variant="outline" size="sm" onClick={() => void refetch()}>Retry</Button>
+          </CardContent>
+        </Card>
+      </div>
+    );
+  }
 
   const totalPending = allCases?.length ?? 0;
   const riskData = (data?.riskBreakdown ?? []).map((r, i) => ({
@@ -61,16 +85,41 @@ export default function AnalyticsPage() {
                 </button>
               ))}
             </div>
-            <Button variant="outline" size="sm" className="gap-1.5"><Download className="h-3.5 w-3.5" /> Export</Button>
+            <Button
+              variant="outline"
+              size="sm"
+              className="gap-1.5"
+              disabled={isLoading || !data}
+              onClick={() => {
+                const rows: (string | number)[][] = [
+                  ["Bench", "Disposed (30d)", "Pending", "Workload index", "Avg hearing (min)", "Utilisation %"],
+                  ...productivity.map((j) => [j.judgeName, j.disposed30, j.pending, j.workloadIndex, j.avgTimeMins, j.utilization]),
+                ];
+                downloadCsv("judicial-analytics.csv", rows);
+                downloadPdf("judicial-analytics.pdf", [
+                  "NYAYAFLOW — JUDICIAL ANALYTICS",
+                  `Disposal rate: ${data?.disposalRate}%`,
+                  `Pending cases: ${totalPending}`,
+                  `Avg disposal days: ${data?.avgDisposalDays}`,
+                  `Translations today: ${data?.translationsToday}`,
+                  "",
+                  "BENCH PRODUCTIVITY (30 DAYS)",
+                  ...productivity.map((j) => `${j.judgeName} — disposed ${j.disposed30}, pending ${j.pending}, workload ${j.workloadIndex}, utilisation ${j.utilization}%`),
+                ]);
+                toast.success("Analytics exported (CSV + PDF)");
+              }}
+            >
+              <Download className="h-3.5 w-3.5" /> Export
+            </Button>
           </>
         }
       />
 
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <Stat value={isLoading ? "—" : `${data!.disposalRate}%`} delta={data?.disposalDelta} label="Disposal rate" sub="vs previous period" tint="from-emerald-500 to-teal-500" positive />
-        <Stat value={String(totalPending)} delta={-3.2} label="Pending cases" sub="across all courts" tint="from-brand-royal to-brand-electric" positive />
-        <Stat value={isLoading ? "—" : `${data!.avgDisposalDays}`} delta={data?.avgDisposalDelta} label="Avg. disposal days" sub="first filing to disposal" tint="from-violet-500 to-fuchsia-500" positive={data?.avgDisposalDelta ? data.avgDisposalDelta < 0 : true} />
-        <Stat value={isLoading ? "—" : String(data!.translationsToday)} delta={12.5} label="Translations today" sub="across 12 languages" tint="from-sky-500 to-cyan-500" positive />
+        <Stat value={String(totalPending)} delta={data?.pendingDelta} label="Pending cases" sub="across all courts" tint="from-brand-royal to-brand-electric" positive />
+        <Stat value={isLoading ? "—" : String(data!.avgDisposalDays)} delta={data?.avgDisposalDelta} label="Avg. disposal days" sub="first filing to disposal" tint="from-violet-500 to-fuchsia-500" positive={data?.avgDisposalDelta ? data.avgDisposalDelta < 0 : true} />
+        <Stat value={isLoading ? "—" : String(data!.translationsToday)} label="Translations today" sub="across 12 languages" tint="from-sky-500 to-cyan-500" />
       </div>
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">

@@ -20,6 +20,10 @@ import aiRoutes from "./routes/ai.js";
 import adminRoutes from "./routes/admin.js";
 import searchRoutes from "./routes/search.js";
 import exportRoutes from "./routes/export.js";
+import usersRoutes from "./routes/users.js";
+import documentRoutes from "./routes/documents.js";
+import audioRoutes from "./routes/audio.js";
+import analyticsRoutes from "./routes/analytics.js";
 
 export function createApp() {
   const app = express();
@@ -42,6 +46,19 @@ export function createApp() {
     res.json({ status: "ok", service: "nyayaflow-api", time: new Date().toISOString() });
   });
 
+  app.get("/health/deep", async (_req, res) => {
+    const { repo } = await import("./data/repo.js");
+    try {
+      const services = await repo.getSystemHealth();
+      const operational = Object.values(services).filter((s) => s.status !== "unavailable").length;
+      const degraded = Object.values(services).filter((s) => s.status === "degraded").length;
+      const overall = degraded > 0 ? "degraded" : operational === Object.keys(services).length ? "ok" : "degraded";
+      res.json({ status: overall, services, checkedAt: new Date().toISOString() });
+    } catch {
+      res.status(500).json({ status: "error", services: {} });
+    }
+  });
+
   // FastAPI-style interactive docs
   app.use("/docs", swaggerUi.serve, swaggerUi.setup(openApiSpec));
   app.get("/api/docs", (_req, res) => res.json(openApiSpec));
@@ -57,6 +74,10 @@ export function createApp() {
   app.use("/api/ai", requireAuth, aiRoutes);
   app.use("/api/search", requireAuth, searchRoutes);
   app.use("/api/export", requireAuth, exportRoutes);
+  app.use("/api/users", usersRoutes);
+  app.use("/api/documents", requireAuth, documentRoutes);
+  app.use("/api/audio", requireAuth, audioRoutes);
+  app.use("/api/analytics", requireAuth, analyticsRoutes);
   app.use("/api/admin", adminRoutes);
 
   app.use(notFound);

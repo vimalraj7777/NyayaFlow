@@ -23,7 +23,6 @@ export function errorHandler(err: unknown, _req: Request, res: Response, _next: 
     res.status(400).json({ error: "Invalid JSON body" });
     return;
   }
-  const message = err instanceof Error ? err.message : "Internal server error";
   console.error("[nyayaflow] Unhandled error:", err);
-  res.status(500).json({ error: message });
+  res.status(500).json({ error: "An unexpected error occurred. Please try again later." });
 }

@@ -28,15 +28,24 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { Separator } from "@/components/ui/separator";
-import { useOrder, useOrderTranslations, useGenerateOrderSummary } from "@/hooks/use-data";
+import { useOrder, useOrderTranslations, useGenerateOrderSummary, useCases, useAudio } from "@/hooks/use-data";
 import { cn, relativeTime } from "@/lib/utils";
 import { speakText, stopSpeaking } from "@/lib/tts";
+import { downloadIcs, downloadPdf, shareWhatsApp } from "@/lib/download";
 import { toast } from "sonner";
+
+const CONFIDENCE_LABEL: Record<string, { label: string; tone: "success" | "warning" | "destructive" }> = {
+  LOW: { label: "High confidence", tone: "success" },
+  MEDIUM: { label: "Moderate confidence", tone: "warning" },
+  HIGH: { label: "Low confidence — review required", tone: "destructive" },
+};
 
 export default function OrderDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = React.use(params);
   const { data: order, isLoading } = useOrder(id);
   const { data: translations, isLoading: loadingTranslations } = useOrderTranslations();
+  const { data: cases } = useCases();
+  const { data: audioRecords } = useAudio(id);
   const generate = useGenerateOrderSummary();
   const [activeLang, setActiveLang] = React.useState("hi");
   const [speaking, setSpeaking] = React.useState(false);
@@ -44,6 +53,40 @@ export default function OrderDetailPage({ params }: { params: Promise<{ id: stri
 
   if (isLoading) return <OrderSkeleton />;
   if (!order) notFound();
+
+  const confidence = CONFIDENCE_LABEL[order.risk.level] ?? CONFIDENCE_LABEL.LOW;
+
+  const regenerate = () => {
+    const caseItem = (cases ?? []).find((c) => c.caseNumber === order.caseNumber);
+    if (!caseItem) {
+      toast.error("No case record found for this order");
+      return;
+    }
+    generate.mutate(caseItem.id);
+  };
+
+  const downloadSigned = () => {
+    downloadPdf(`${order.caseNumber}_signed-order.pdf`, [
+      "NYAYAFLOW — SIGNED ORDER",
+      `Case: ${order.caseNumber}`,
+      `Title: ${order.caseTitle}`,
+      `Bench: ${order.judgeName}`,
+      `Date: ${relativeTime(order.date)}`,
+      "",
+      "AI SUMMARY",
+      order.aiSummary,
+      "",
+      "KEY FINDINGS",
+      ...order.keyFindings.map((f, i) => `${i + 1}. ${f}`),
+      "",
+      "DIRECTIONS",
+      ...order.directions.map((d, i) => `${i + 1}. ${d}`),
+      ...(order.nextHearing ? ["", `NEXT HEARING: ${relativeTime(order.nextHearing)}`] : []),
+    ]);
+    toast.success("Signed order PDF downloaded");
+  };
+
+  const smsPreview = `Namaste, your case ${order.caseNumber} — ${order.caseTitle}. Next hearing ${order.nextHearing ? relativeTime(order.nextHearing) : "to be listed"}. — NyayaFlow`;
 
   const lang = translations?.find((t) => t.languageCode === activeLang);
   const completed = translations?.filter((t) => t.status === "COMPLETE").length ?? 0;
@@ -58,6 +101,8 @@ export default function OrderDetailPage({ params }: { params: Promise<{ id: stri
     if (!ok) toast.error("Speech not supported in this browser");
   };
 
+  const readyAudio = audioRecords?.filter((a) => a.status === "READY") ?? [];
+
   return (
     <div className="space-y-6">
       <PageHeader
@@ -66,10 +111,10 @@ export default function OrderDetailPage({ params }: { params: Promise<{ id: stri
         breadcrumbs={[{ label: "Orders", href: "/orders" }, { label: order.caseNumber }]}
         actions={
           <>
-            <Button variant="outline" size="sm" className="gap-1.5" asChild>
-              <a href="#"><Download className="h-3.5 w-3.5" /> Signed order (PDF)</a>
+            <Button variant="outline" size="sm" className="gap-1.5" onClick={downloadSigned}>
+              <Download className="h-3.5 w-3.5" /> Signed order (PDF)
             </Button>
-            <Button variant="primary" size="sm" className="gap-1.5" onClick={() => generate.mutate(order.id)} disabled={generate.isPending}>
+            <Button variant="primary" size="sm" className="gap-1.5" onClick={regenerate} disabled={generate.isPending}>
               {generate.isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Wand2 className="h-3.5 w-3.5" />}
               Regenerate with AI
             </Button>
@@ -84,9 +129,9 @@ export default function OrderDetailPage({ params }: { params: Promise<{ id: stri
               <div>
                 <CardTitle className="flex items-center gap-2">
                   <Sparkles className="h-4 w-4 text-brand-electric" /> AI Summary
-                  <Badge variant="success" className="gap-1"><BadgeCheck className="h-3 w-3" />96% confident</Badge>
+                  <Badge variant={confidence.tone} className="gap-1"><BadgeCheck className="h-3 w-3" />{confidence.label}</Badge>
                 </CardTitle>
-                <CardDescription>Generated from the signed order · verifiable against source</CardDescription>
+                <CardDescription>Generated from the signed order · {order.risk.reason}</CardDescription>
               </div>
             </CardHeader>
             <CardContent className="space-y-5">
@@ -145,7 +190,19 @@ export default function OrderDetailPage({ params }: { params: Promise<{ id: stri
                   <p className="text-sm font-medium">Next hearing</p>
                   <p className="text-xs text-muted-foreground">{order.nextHearing ? relativeTime(order.nextHearing) : "To be listed"}</p>
                 </div>
-                <Button variant="outline" size="sm" className="gap-1.5">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="gap-1.5"
+                  onClick={() => {
+                    downloadIcs(`next-hearing-${order.caseNumber}.ics`, [{
+                      summary: `Hearing — ${order.caseNumber}`,
+                      description: order.caseTitle,
+                      start: order.nextHearing ?? new Date().toISOString(),
+                    }]);
+                    toast.success("Hearing added to your calendar");
+                  }}
+                >
                   <CalendarIcon /> Add to calendar
                 </Button>
               </div>
@@ -231,7 +288,7 @@ export default function OrderDetailPage({ params }: { params: Promise<{ id: stri
                     <div className="flex items-center gap-2 border-b border-border/60 pb-2">
                       <FileText className="h-4 w-4 text-rose-500" />
                       <p className="text-xs font-medium">{order.caseNumber}_summary_hi.pdf</p>
-                      <span className="ml-auto text-[10px] text-muted-foreground">182 KB</span>
+                      <span className="ml-auto text-[10px] text-muted-foreground">generated on demand</span>
                     </div>
                     <div className="space-y-1.5 pt-3">
                       {["Findings", "Directions", "Deadlines", "Next hearing"].map((s) => (
@@ -241,17 +298,24 @@ export default function OrderDetailPage({ params }: { params: Promise<{ id: stri
                       ))}
                     </div>
                   </div>
-                  <Button variant="primary" size="sm" className="mt-3 w-full gap-1.5"><Download className="h-3.5 w-3.5" /> Download summary</Button>
+                  <Button variant="primary" size="sm" className="mt-3 w-full gap-1.5" onClick={downloadSigned}>
+                    <Download className="h-3.5 w-3.5" /> Download summary
+                  </Button>
                 </TabsContent>
 
                 <TabsContent value="sms" className="mt-4">
                   <div className="rounded-xl border border-sky-500/20 bg-sky-500/5 p-3">
-                    <p className="text-[13px] leading-relaxed">
-                      Namaste Rajendra ji, your case <span className="font-mono">WP(C) 4521/2025</span> — next hearing is scheduled. To hear the summary in Hindi press 1. {order.nextHearing ? relativeTime(order.nextHearing) : ""}
-                    </p>
-                    <div className="mt-2 flex justify-end"><span className="text-[10px] text-muted-foreground">Delivered · 164 chars</span></div>
+                    <p className="text-[13px] leading-relaxed">{smsPreview}</p>
+                    <div className="mt-2 flex justify-end"><span className="text-[10px] text-muted-foreground">Preview · {smsPreview.length} chars</span></div>
                   </div>
-                  <Button variant="primary" size="sm" className="mt-3 w-full gap-1.5"><Send className="h-3.5 w-3.5" /> Send to 2 parties</Button>
+                  <Button variant="primary" size="sm" className="mt-3 w-full gap-1.5" asChild>
+                    <a href={`sms:?&body=${encodeURIComponent(smsPreview)}`}>
+                      <Send className="h-3.5 w-3.5" /> Compose SMS
+                    </a>
+                  </Button>
+                  <p className="mt-2 text-center text-[10px] text-muted-foreground">
+                    Opens your device's SMS composer. Gateway delivery is enabled when an SMS provider is configured on the server.
+                  </p>
                 </TabsContent>
 
                 <TabsContent value="whatsapp" className="mt-4">
@@ -267,7 +331,20 @@ export default function OrderDetailPage({ params }: { params: Promise<{ id: stri
                       ✅ <span className="font-medium">Your case update</span> — {order.caseTitle}. Next hearing {order.nextHearing ? relativeTime(order.nextHearing) : "TBD"}. Reply "हिंदी" for Hindi summary.
                     </p>
                   </div>
-                  <Button variant="primary" size="sm" className="mt-3 w-full gap-1.5"><Send className="h-3.5 w-3.5" /> Preview & send</Button>
+                  <Button
+                    variant="primary"
+                    size="sm"
+                    className="mt-3 w-full gap-1.5"
+                    onClick={() => {
+                      shareWhatsApp(`✅ Your case update — ${order.caseTitle}. Next hearing ${order.nextHearing ? relativeTime(order.nextHearing) : "TBD"}. Reply "हिंदी" for Hindi summary. — NyayaFlow`);
+                      toast.success("Opening WhatsApp to share the update");
+                    }}
+                  >
+                    <Send className="h-3.5 w-3.5" /> Share via WhatsApp
+                  </Button>
+                  <p className="mt-2 text-center text-[10px] text-muted-foreground">
+                    Opens the WhatsApp share sheet with the message pre-filled. Bulk delivery is enabled when a WhatsApp provider is configured.
+                  </p>
                 </TabsContent>
 
                 <TabsContent value="voice" className="mt-4">
@@ -275,13 +352,19 @@ export default function OrderDetailPage({ params }: { params: Promise<{ id: stri
                     <div className="mb-3 flex h-14 w-14 items-center justify-center rounded-full bg-gradient-to-br from-brand-royal to-brand-electric-bright text-white shadow-glow">
                       {speaking ? <Pause className="h-6 w-6" /> : <Mic className="h-6 w-6" />}
                     </div>
-                    <p className="text-sm font-medium">{speaking ? "Playing audio summary…" : "Audio summary ready"}</p>
-                    <p className="mt-1 text-xs text-muted-foreground">Hindi · Female · 1:42 · 3.1 MB</p>
+                    <p className="text-sm font-medium">{speaking ? "Playing audio preview…" : "Audio summary"}</p>
+                    <p className="mt-1 text-xs text-muted-foreground">
+                      {readyAudio.length > 0
+                        ? `${readyAudio.length} audio file${readyAudio.length === 1 ? "" : "s"} generated on the server`
+                        : "No audio generated yet — the TTS provider is not configured on this server."}
+                    </p>
                     <Button variant="outline" size="sm" className="mt-3 gap-1.5" onClick={speak}>
-                      {speaking ? <><Pause className="h-3.5 w-3.5" /> Pause</> : <><Play className="h-3.5 w-3.5" /> Listen</>}
+                      {speaking ? <><Pause className="h-3.5 w-3.5" /> Pause</> : <><Play className="h-3.5 w-3.5" /> Listen in browser</>}
                     </Button>
                   </div>
-                  <Button variant="outline" size="sm" className="mt-3 w-full gap-1.5"><Download className="h-3.5 w-3.5" /> Download MP3</Button>
+                  <p className="mt-3 text-center text-[10px] text-muted-foreground">
+                    "Listen in browser" plays the summary with your device's text-to-speech. Server-generated audio files appear here once a TTS provider is configured.
+                  </p>
                 </TabsContent>
               </Tabs>
             </CardContent>
@@ -290,14 +373,14 @@ export default function OrderDetailPage({ params }: { params: Promise<{ id: stri
           <Card>
             <CardHeader>
               <CardTitle>Quality check</CardTitle>
-              <CardDescription>AI verification before publishing</CardDescription>
+              <CardDescription>Checks enforced by the generation pipeline</CardDescription>
             </CardHeader>
             <CardContent className="space-y-2.5 pt-0">
               {[
-                { label: "Grounding — cited from order text", pass: true },
-                { label: "Neutral tone — no legal advice", pass: true },
-                { label: "Numbers & dates verified", pass: true },
-                { label: "Bias / toxicity scan", pass: true },
+                { label: "Grounded in the signed order record", pass: true },
+                { label: "Case number & hearing dates from the record", pass: true },
+                { label: "Neutral tone — decision support, not advice", pass: true },
+                { label: "Confidence reflects source completeness", pass: order.risk.level !== "HIGH" },
                 { label: "Human review sign-off", pass: order.status !== "DRAFT" },
               ].map((q) => (
                 <div key={q.label} className="flex items-center gap-2.5 rounded-lg bg-muted/40 p-2.5 text-xs">

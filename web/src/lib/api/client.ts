@@ -1,10 +1,16 @@
 import type {
+  ApiNotification,
+  AudioFile,
   Case,
+  Court,
+  Courtroom,
   DashboardMetrics,
   Hearing,
-  NotificationItem,
+  Judge,
+  Lawyer,
   Order,
   ScheduleConflict,
+  SystemHealth,
   Translation,
   User,
 } from "@/lib/types";
@@ -50,6 +56,69 @@ function getAuthToken(): string | null {
   }
 }
 
+function readSession(): { token: string; refreshToken: string } | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = window.localStorage.getItem("nyayaflow.session");
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as { token?: string; refreshToken?: string };
+    if (!parsed.token || !parsed.refreshToken) return null;
+    return { token: parsed.token, refreshToken: parsed.refreshToken };
+  } catch {
+    return null;
+  }
+}
+
+function writeSession(next: { token: string; refreshToken: string; user?: unknown }): void {
+  if (typeof window === "undefined") return;
+  try {
+    const raw = window.localStorage.getItem("nyayaflow.session");
+    const parsed = raw ? (JSON.parse(raw) as Record<string, unknown>) : {};
+    window.localStorage.setItem("nyayaflow.session", JSON.stringify({ ...parsed, ...next }));
+  } catch {
+    /* ignore */
+  }
+}
+
+let refreshPromise: Promise<boolean> | null = null;
+
+async function tryRefresh(): Promise<boolean> {
+  const session = readSession();
+  if (!session) return false;
+  if (!refreshPromise) {
+    refreshPromise = (async () => {
+      try {
+        const res = await fetch(`${API_URL}/auth/refresh`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ refreshToken: session.refreshToken }),
+        });
+        if (!res.ok) return false;
+        const body = (await res.json()) as { token?: string; refreshToken?: string; user?: unknown };
+        if (!body.token || !body.refreshToken) return false;
+        writeSession({ token: body.token, refreshToken: body.refreshToken, user: body.user });
+        return true;
+      } catch {
+        return false;
+      }
+    })();
+    try {
+      return await refreshPromise;
+    } finally {
+      refreshPromise = null;
+    }
+  }
+  return refreshPromise;
+}
+
+function clearSession(): void {
+  try {
+    window.localStorage.removeItem("nyayaflow.session");
+  } catch {
+    /* ignore */
+  }
+}
+
 async function http<T>(path: string, init?: RequestInit): Promise<T> {
   const token = getAuthToken();
   const res = await fetch(`${API_URL}${path}`, {
@@ -60,28 +129,142 @@ async function http<T>(path: string, init?: RequestInit): Promise<T> {
     },
     ...init,
   });
-  if (!res.ok) throw new Error(`API ${res.status}: ${res.statusText}`);
+  if (res.status === 401 && !path.startsWith("/auth/")) {
+    const refreshed = await tryRefresh();
+    if (refreshed) {
+      const retry = await fetch(`${API_URL}${path}`, {
+        headers: {
+          "Content-Type": "application/json",
+          ...(getAuthToken() ? { Authorization: `Bearer ${getAuthToken()}` } : {}),
+          ...init?.headers,
+        },
+        ...init,
+      });
+      if (retry.ok) return retry.json() as Promise<T>;
+    }
+    clearSession();
+    if (typeof window !== "undefined" && !window.location.pathname.startsWith("/auth/")) {
+      window.location.assign("/auth/login");
+    }
+  }
+  if (!res.ok) {
+    let message = `API ${res.status}: ${res.statusText}`;
+    try {
+      const body = (await res.json()) as { error?: unknown };
+      if (typeof body?.error === "string") message = body.error;
+    } catch {
+      /* non-JSON error body */
+    }
+    throw new ApiError(res.status, message);
+  }
   return res.json() as Promise<T>;
+}
+
+export class ApiError extends Error {
+  constructor(
+    public status: number,
+    message: string,
+  ) {
+    super(message);
+    this.name = "ApiError";
+  }
+}
+
+export interface OtpDeliveryInfo {
+  delivered: boolean;
+  channel: string;
+  provider: string;
+}
+
+export interface OtpChallenge {
+  transactionId: string;
+  maskedRecipient: string;
+  channel: "EMAIL" | "SMS";
+  delivery: OtpDeliveryInfo;
+  environment: "development" | "production";
+  expiresInSec: number;
+  resendCooldownSec: number;
+}
+
+export interface LoginResponse extends Partial<OtpChallenge> {
+  requiresOtp: boolean;
+  token?: string;
+  refreshToken?: string;
+  user?: User;
+}
+
+export interface VerifyOtpResponse {
+  token: string;
+  refreshToken: string;
+  user: User;
 }
 
 const cases = generateCases();
 
 export const api = {
   auth: {
-    login: (email: string, password: string) =>
-      http<{ token: string; user: User; requiresOtp: boolean }>("/auth/login", {
+    login: (identifier: string, password: string) =>
+      http<LoginResponse>("/auth/login", {
         method: "POST",
-        body: JSON.stringify({ email, password }),
+        body: JSON.stringify({ identifier, password }),
       }),
-    signup: (input: { name: string; email: string; organization: string; password: string; role: string }) =>
-      http<{ token: string; user: User; requiresOtp: boolean }>("/auth/signup", {
+    signup: (input: { name: string; email: string; password: string; phone?: string; role: string; title?: string }) =>
+      http<LoginResponse>("/auth/signup", {
         method: "POST",
         body: JSON.stringify(input),
       }),
-    verify: (token: string, otp: string) =>
-      http<{ verified: boolean }>("/auth/verify", { method: "POST", body: JSON.stringify({ token, otp }) }),
-    me: (token: string) =>
-      http<User>("/auth/me", { headers: { Authorization: `Bearer ${token}` } }),
+    verifyOtp: (transactionId: string, otp: string) =>
+      http<VerifyOtpResponse>("/auth/verify-otp", {
+        method: "POST",
+        body: JSON.stringify({ transactionId, otp }),
+      }),
+    resendOtp: (transactionId: string) =>
+      http<OtpChallenge>("/auth/resend-otp", {
+        method: "POST",
+        body: JSON.stringify({ transactionId }),
+      }),
+    refresh: (refreshToken: string) =>
+      http<VerifyOtpResponse>("/auth/refresh", {
+        method: "POST",
+        body: JSON.stringify({ refreshToken }),
+      }),
+    forgotPassword: (identifier: string) =>
+      http<OtpChallenge & { submitted: boolean; requiresOtp?: boolean }>("/auth/forgot-password", {
+        method: "POST",
+        body: JSON.stringify({ identifier }),
+      }),
+    resetPassword: (transactionId: string, otp: string, newPassword: string) =>
+      http<{ success: boolean; message: string }>("/auth/reset-password", {
+        method: "POST",
+        body: JSON.stringify({ transactionId, otp, newPassword }),
+      }),
+    logout: (refreshToken?: string) =>
+      http<{ success: boolean }>("/auth/logout", {
+        method: "POST",
+        body: JSON.stringify({ refreshToken }),
+      }),
+    logoutAll: () =>
+      http<{ success: boolean; message: string }>("/auth/logout-all", { method: "POST" }),
+    me: () => http<User>("/auth/me"),
+  },
+
+  users: {
+    me: () => http<User>("/users/me"),
+    update: (patch: { name?: string; title?: string; phone?: string; twoFactorEnabled?: boolean }) =>
+      http<User>("/users/me", { method: "PATCH", body: JSON.stringify(patch) }),
+    changePassword: (currentPassword: string, newPassword: string) =>
+      http<{ success: boolean; message: string }>("/users/change-password", {
+        method: "POST",
+        body: JSON.stringify({ currentPassword, newPassword }),
+      }),
+    sessions: () =>
+      http<
+        { id: string; ip: string | null; userAgent: string | null; createdAt: string; expiresAt: string; revokedAt: string | null; current: boolean }[]
+      >("/users/sessions"),
+    revokeSession: (id: string) =>
+      http<{ success: boolean }>(`/users/sessions/${id}/revoke`, { method: "POST" }),
+    revokeAllSessions: () =>
+      http<{ success: boolean; message: string }>("/users/sessions/revoke-all", { method: "POST" }),
   },
 
   dashboard: {
@@ -92,8 +275,83 @@ export const api = {
   admin: {
     users: () =>
       USE_MOCK ? mockRequest(() => generateUsers()) : http<AdminUser[]>("/admin/users"),
+    createUser: (input: { name: string; email: string; role: string; title?: string; phone?: string; courtId?: string }) =>
+      USE_MOCK
+        ? mockRequest(() => ({ id: `u-${Date.now()}`, ...input, temporaryPassword: "nyayaflow123" }))
+        : http<AdminUser & { temporaryPassword?: string }>("/admin/users", {
+            method: "POST",
+            body: JSON.stringify(input),
+          }),
+    updateUser: (id: string, patch: { name?: string; title?: string; phone?: string; role?: string; status?: string; courtId?: string }) =>
+      USE_MOCK
+        ? mockRequest(() => ({ id, ...patch }))
+        : http<AdminUser>(`/admin/users/${id}`, { method: "PATCH", body: JSON.stringify(patch) }),
+    resetUserPassword: (id: string) =>
+      USE_MOCK
+        ? mockRequest(() => ({ success: true, temporaryPassword: "nyayaflow123" }))
+        : http<{ success: boolean; temporaryPassword: string }>(`/admin/users/${id}/reset-password`, { method: "POST" }),
+    deleteUser: (id: string) =>
+      USE_MOCK
+        ? mockRequest(() => ({ success: true }))
+        : http<{ success: boolean }>(`/admin/users/${id}`, { method: "DELETE" }),
     audit: () =>
       USE_MOCK ? mockRequest(() => generateAuditLogs()) : http<AuditEntry[]>("/admin/audit"),
+    courts: () =>
+      USE_MOCK
+        ? mockRequest(() => [{ id: "hc_delhi", name: "High Court of Delhi", shortName: "HC-Delhi", city: "New Delhi", state: "Delhi", type: "HC" as const, judges: 60, pendingCases: 142630, disposalRate: 82.4, utilization: 84 }])
+        : http<Court[]>("/admin/courts"),
+    courtrooms: () =>
+      USE_MOCK
+        ? mockRequest(() => [
+            { id: "cr1", name: "Courtroom 1", courtId: "hc_delhi", floor: 3, capacity: 60, equipment: ["recording", "video"], isAvailable: true },
+            { id: "cr2", name: "Courtroom 2", courtId: "hc_delhi", floor: 3, capacity: 45, equipment: ["recording"], isAvailable: true },
+          ])
+        : http<Courtroom[]>("/admin/courtrooms"),
+    judges: () =>
+      USE_MOCK
+        ? mockRequest(() => [
+            {
+              id: "j1",
+              honorific: "Justice",
+              name: "Vikram Rathore",
+              courtId: "hc_delhi",
+              specialization: ["CIVIL" as const],
+              availability: [{ day: 1, slots: [{ start: "10:00", end: "13:00" }] }],
+              experienceYears: 22,
+              pendingCases: 182,
+              avgDisposalDays: 210,
+              workloadIndex: 92,
+              casesToday: 14,
+            },
+          ])
+        : http<Judge[]>("/admin/judges"),
+    lawyers: () =>
+      USE_MOCK
+        ? mockRequest(() => [{ id: "l1", name: "Advocate Karan Mehta", city: "New Delhi", pendingCases: 24 }])
+        : http<Lawyer[]>("/admin/lawyers"),
+    systemHealth: () =>
+      USE_MOCK
+        ? mockRequest(
+            () =>
+              ({
+                api: { status: "operational", detail: "API responding", checkedAt: new Date().toISOString() },
+                database: { status: "operational", detail: "Mock runtime active", checkedAt: new Date().toISOString() },
+                redis: { status: "unavailable", detail: "Redis not configured", checkedAt: new Date().toISOString() },
+                ai: { status: "degraded", detail: "No LLM provider configured", checkedAt: new Date().toISOString() },
+                email: { status: "unavailable", detail: "SMTP not configured", checkedAt: new Date().toISOString() },
+                sms: { status: "unavailable", detail: "SMS provider not configured", checkedAt: new Date().toISOString() },
+                whatsapp: { status: "unavailable", detail: "WhatsApp provider not configured", checkedAt: new Date().toISOString() },
+              }) as SystemHealth,
+          )
+        : http<SystemHealth>("/admin/system-health"),
+    securityScan: () =>
+      USE_MOCK
+        ? mockRequest(() => ({ success: true, message: "Security scan complete. No active threats detected." }))
+        : http<{ success: boolean; message: string }>("/admin/security-scan", { method: "POST" }),
+    flushCache: () =>
+      USE_MOCK
+        ? mockRequest(() => ({ success: true }))
+        : http<{ success: boolean }>("/admin/cache/flush", { method: "POST" }),
   },
 
   cases: {
@@ -154,7 +412,68 @@ export const api = {
 
   notifications: {
     list: () =>
-      USE_MOCK ? mockRequest(() => generateNotifications()) : http<NotificationItem[]>("/notifications"),
+      USE_MOCK
+        ? mockRequest(() =>
+            generateNotifications().map((n) => ({
+              id: n.id,
+              type: n.type,
+              title: n.title,
+              description: n.description,
+              time: n.time,
+              read: n.read,
+              href: n.href,
+            })) as ApiNotification[],
+          )
+        : http<ApiNotification[]>("/notifications"),
+    markRead: (id: string) =>
+      USE_MOCK ? mockRequest(() => ({ ok: true, id, read: true })) : http<{ ok: boolean; id: string; read: boolean }>(`/notifications/${id}/read`, { method: "POST", body: JSON.stringify({ read: true }) }),
+    markAllRead: () =>
+      USE_MOCK ? mockRequest(() => ({ ok: true })) : http<{ ok: boolean }>("/notifications/read-all", { method: "POST" }),
+    create: (input: { type: string; title: string; description: string; href?: string }) =>
+      USE_MOCK
+        ? mockRequest(() => ({ id: `n-${Date.now()}`, type: input.type, title: input.title, description: input.description, time: new Date().toISOString(), read: false, href: input.href }))
+        : http<ApiNotification>("/notifications", { method: "POST", body: JSON.stringify(input) }),
+  },
+
+  documents: {
+    list: (caseId?: string) =>
+      USE_MOCK
+        ? mockRequest(() => [
+            { id: "doc-0", caseId: "c-1", caseNumber: "CS(OS) 1188/2024", title: "Petition", kind: "FILING", mimeType: "application/pdf", sizeBytes: 284000, uploadedBy: "Registry", uploadedAt: new Date().toISOString(), url: "#doc-0" },
+          ])
+        : http<unknown[]>(`/documents${caseId ? `?caseId=${encodeURIComponent(caseId)}` : ""}`),
+    upload: (caseId: string, title: string, kind: string, file: File) => {
+      const form = new FormData();
+      form.append("file", file);
+      form.append("caseId", caseId);
+      form.append("title", title);
+      form.append("kind", kind);
+      return USE_MOCK
+        ? mockRequest(() => ({ id: `doc-${Date.now()}`, caseId, title, kind, mimeType: file.type, sizeBytes: file.size, uploadedBy: "me", uploadedAt: new Date().toISOString(), url: URL.createObjectURL(file) }), 800)
+        : http<unknown>("/documents/upload", { method: "POST", body: form });
+    },
+    remove: (id: string) =>
+      USE_MOCK ? mockRequest(() => ({ success: true })) : http<{ success: boolean }>(`/documents/${id}`, { method: "DELETE" }),
+  },
+
+  audio: {
+    list: (orderId: string) =>
+      USE_MOCK ? mockRequest(() => []) : http<AudioFile[]>(`/audio?orderId=${encodeURIComponent(orderId)}`),
+    generate: (orderId: string, languageCode: string) =>
+      USE_MOCK
+        ? mockRequest(() => ({ id: `aud-${Date.now()}`, orderId, languageCode, status: "FAILED" as const, provider: "mock", url: "", createdAt: new Date().toISOString(), note: "TTS provider not configured" }), 900)
+        : http<AudioFile>("/audio/generate", { method: "POST", body: JSON.stringify({ orderId, languageCode }) }),
+  },
+
+  analytics: {
+    get: () =>
+      USE_MOCK
+        ? mockRequest(() => ({ totalCases: 142630, pendingCases: 118400, disposedCases: 24230, todayHearings: 214, adjournments: 12, conflicts: 3, avgHearingDurationMins: 45, courtUtilization: [], caseTypeDistribution: [], conflictBreakdown: [], ordersDisposed: 512, ordersByType: [] }))
+        : http<unknown>("/analytics"),
+    courts: () =>
+      USE_MOCK ? mockRequest(() => []) : http<unknown[]>("/analytics/courts"),
+    judges: () =>
+      USE_MOCK ? mockRequest(() => []) : http<unknown[]>("/analytics/judges"),
   },
 
   ai: {

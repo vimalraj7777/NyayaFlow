@@ -85,8 +85,19 @@ export const NAV_ITEMS: NavItem[] = [
     children: [
       { title: "Overview", href: "/admin", roles: ["SUPER_ADMIN", "ADMIN"] },
       { title: "Users & Permissions", href: "/admin/users", roles: ["SUPER_ADMIN", "ADMIN"] },
+      { title: "Courts", href: "/admin/courts", roles: ["SUPER_ADMIN", "ADMIN"] },
+      { title: "Courtrooms", href: "/admin/courtrooms", roles: ["SUPER_ADMIN", "ADMIN"] },
+      { title: "Cases", href: "/admin/cases", roles: ["SUPER_ADMIN", "ADMIN"] },
+      { title: "Judges", href: "/admin/judges", roles: ["SUPER_ADMIN", "ADMIN"] },
+      { title: "Lawyers", href: "/admin/lawyers", roles: ["SUPER_ADMIN", "ADMIN"] },
+      { title: "Orders", href: "/admin/orders", roles: ["SUPER_ADMIN", "ADMIN"] },
+      { title: "Notifications", href: "/admin/notifications", roles: ["SUPER_ADMIN", "ADMIN"] },
+      { title: "Integrations", href: "/admin/integrations", roles: ["SUPER_ADMIN", "ADMIN"] },
+      { title: "AI Configuration", href: "/admin/ai", roles: ["SUPER_ADMIN", "ADMIN"] },
       { title: "Audit Log", href: "/admin/audit", roles: ["SUPER_ADMIN", "ADMIN"] },
+      { title: "System Health", href: "/admin/system-health", roles: ["SUPER_ADMIN", "ADMIN"] },
       { title: "Reports", href: "/admin/reports", roles: ["SUPER_ADMIN", "ADMIN"] },
+      { title: "Settings", href: "/admin/settings", roles: ["SUPER_ADMIN", "ADMIN"] },
     ],
   },
 ];
@@ -116,7 +127,7 @@ export const TOOLS: NavItem[] = [
 export const SYSTEM: NavItem[] = [
   {
     title: "Security Centre",
-    href: "/security",
+    href: "/admin/security",
     icon: Shield,
     roles: ["SUPER_ADMIN", "ADMIN"],
   },

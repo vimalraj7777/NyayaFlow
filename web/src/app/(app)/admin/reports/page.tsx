@@ -8,6 +8,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { useDashboardMetrics } from "@/hooks/use-data";
+import { downloadCsv, downloadPdf } from "@/lib/download";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 
@@ -19,7 +20,32 @@ export default function AdminReportsPage() {
     setGenerating(id);
     setTimeout(() => {
       setGenerating(null);
-      toast.success(`${label} ready for download`);
+      const slug = id === "all" ? "full-report-pack" : id;
+      downloadPdf(`${slug}.pdf`, [
+        `NYAYAFLOW — ${label.toUpperCase()}`,
+        `Generated: ${new Date().toLocaleString("en-IN")}`,
+        "",
+        `Pending cases: ${data?.pendingCases.toLocaleString("en-IN") ?? "—"}`,
+        `Disposal rate: ${data?.disposalRate ?? "—"}%`,
+        `Avg. disposal days: ${data?.avgDisposalDays ?? "—"}`,
+        `Hearings today: ${data?.todayHearings ?? "—"}`,
+        `Translations today: ${data?.translationsToday ?? "—"}`,
+        ...(data?.judgeWorkload
+          ? [
+              "",
+              "BENCH PRODUCTIVITY",
+              ...data.judgeWorkload.map((j) => `${j.judgeName} — disposed ${j.disposed30}, pending ${j.pending}, workload ${j.workloadIndex}`),
+            ]
+          : []),
+        ...(data?.courtUtilization
+          ? ["", "COURTROOM UTILISATION", ...data.courtUtilization.map((c) => `${c.courtroom} — ${c.utilization}%`)]
+          : []),
+      ]);
+      downloadCsv(`${slug}.csv`, [
+        ["Pending cases", "Disposal rate %", "Avg disposal days", "Hearings today", "Translations today"],
+        [data?.pendingCases ?? "", data?.disposalRate ?? "", data?.avgDisposalDays ?? "", data?.todayHearings ?? "", data?.translationsToday ?? ""],
+      ]);
+      toast.success(`${label} generated and downloaded`);
     }, 1200);
   };
 
@@ -95,9 +121,9 @@ export default function AdminReportsPage() {
       />
 
       <div className="grid gap-4 sm:grid-cols-3">
-        <MiniStat label="Reports auto-generated" value="14" sub="this month" />
-        <MiniStat label="Public dashboard views" value="48.2k" sub="unique visitors" />
-        <MiniStat label="Next scheduled report" value="Pendency" sub="fires in 2 days" />
+        <MiniStat label="Pending cases" value={data ? data.pendingCases.toLocaleString("en-IN") : "—"} sub="in the registry today" />
+        <MiniStat label="Disposal rate" value={data ? `${data.disposalRate}%` : "—"} sub="all benches, trailing period" />
+        <MiniStat label="Hearings today" value={data ? String(data.todayHearings) : "—"} sub="across all courtrooms" />
       </div>
 
       <Card>
@@ -145,17 +171,24 @@ export default function AdminReportsPage() {
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             {isLoading
               ? Array.from({ length: 4 }).map((_, i) => <div key={i} className="h-24 animate-pulse rounded-2xl bg-muted" />)
-              : [
-                  { label: "Pending cases", value: data!.pendingCases.toLocaleString("en-IN") },
-                  { label: "Disposal rate", value: `${data!.disposalRate}%` },
-                  { label: "Avg. disposal days", value: String(data!.avgDisposalDays) },
-                  { label: "Hearings today", value: String(data!.todayHearings) },
-                ].map((s) => (
-                  <div key={s.label} className="rounded-2xl border p-4">
-                    <p className="text-xs text-muted-foreground">{s.label}</p>
-                    <p className="mt-1 font-display text-xl font-bold">{s.value}</p>
-                  </div>
-                ))}
+              : data
+                ? [
+                    { label: "Pending cases", value: data.pendingCases.toLocaleString("en-IN") },
+                    { label: "Disposal rate", value: `${data.disposalRate}%` },
+                    { label: "Avg. disposal days", value: String(data.avgDisposalDays) },
+                    { label: "Hearings today", value: String(data.todayHearings) },
+                  ].map((s) => (
+                    <div key={s.label} className="rounded-2xl border p-4">
+                      <p className="text-xs text-muted-foreground">{s.label}</p>
+                      <p className="mt-1 font-display text-xl font-bold">{s.value}</p>
+                    </div>
+                  ))
+                : Array.from({ length: 4 }).map((_, i) => (
+                    <div key={i} className="rounded-2xl border p-4">
+                      <p className="text-xs text-muted-foreground">Unavailable</p>
+                      <p className="mt-1 font-display text-xl font-bold text-muted-foreground">—</p>
+                    </div>
+                  ))}
           </div>
         </CardContent>
       </Card>

@@ -9,13 +9,14 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { useAdminUsers, useAuditLogs, useDashboardMetrics } from "@/hooks/use-data";
+import { useAdminUsers, useAuditLogs, useDashboardMetrics, useSystemHealth } from "@/hooks/use-data";
 import { cn, relativeTime } from "@/lib/utils";
 
 export default function AdminOverviewPage() {
   const { data: users, isLoading: loadingUsers } = useAdminUsers();
   const { data: audit } = useAuditLogs();
   const { data: metrics, isLoading } = useDashboardMetrics();
+  const { data: health, isLoading: loadingHealth } = useSystemHealth();
 
   const roleCounts = (["JUDGE", "LAWYER", "LITIGANT", "STAFF"] as const).map((r) => ({
     role: r,
@@ -24,6 +25,19 @@ export default function AdminOverviewPage() {
 
   const failedLogins = audit?.filter((a) => a.action.includes("sign-in") && a.status === "FAILED").length ?? 0;
   const recent = audit?.slice(0, 6) ?? [];
+  const activeUsers = users?.filter((u) => u.status === "ACTIVE").length ?? 0;
+
+  const serviceRows = [
+    { key: "api", name: "API Gateway" },
+    { key: "database", name: "Database" },
+    { key: "redis", name: "Redis cache" },
+    { key: "ai", name: "AI engine" },
+    { key: "storage", name: "Document storage" },
+    { key: "email", name: "Email gateway" },
+    { key: "sms", name: "SMS gateway" },
+    { key: "whatsapp", name: "WhatsApp gateway" },
+  ];
+  const overallOperational = health ? Object.values(health).every((s) => s.status === "operational") : false;
 
   return (
     <div className="space-y-6">
@@ -32,7 +46,9 @@ export default function AdminOverviewPage() {
         description="Platform administration, identity, access control and system health."
         actions={
           <>
-            <Button variant="outline" size="sm" className="gap-1.5"><ClipboardList className="h-3.5 w-3.5" /> Activity logs</Button>
+            <Button variant="outline" size="sm" className="gap-1.5" asChild>
+              <Link href="/admin/audit"><ClipboardList className="h-3.5 w-3.5" /> Activity logs</Link>
+            </Button>
             <Button variant="primary" size="sm" className="gap-1.5" asChild>
               <Link href="/admin/users"><UserCog className="h-3.5 w-3.5" /> Manage users</Link>
             </Button>
@@ -41,10 +57,10 @@ export default function AdminOverviewPage() {
       />
 
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <AdminStat icon={<Users className="h-4 w-4" />} label="Total users" value={users ? String(users.length) : "—"} sub={`${users?.filter((u) => u.status === "ACTIVE").length ?? 0} active`} tint="from-brand-royal to-brand-electric" />
-        <AdminStat icon={<ShieldAlert className="h-4 w-4" />} label="Failed sign-ins" value={String(failedLogins)} sub="last 14 days" tint="from-rose-500 to-red-500" />
-        <AdminStat icon={<Activity className="h-4 w-4" />} label="System uptime" value="99.97%" sub="last 90 days" tint="from-emerald-500 to-teal-500" />
-        <AdminStat icon={<Database className="h-4 w-4" />} label="Data size" value="2.4 TB" sub="incl. transcripts & orders" tint="from-violet-500 to-fuchsia-500" />
+        <AdminStat icon={<Users className="h-4 w-4" />} label="Total users" value={users ? String(users.length) : "—"} sub={`${activeUsers} active`} tint="from-brand-royal to-brand-electric" />
+        <AdminStat icon={<ShieldAlert className="h-4 w-4" />} label="Failed sign-ins" value={String(failedLogins)} sub="in audit log" tint="from-rose-500 to-red-500" />
+        <AdminStat icon={<Activity className="h-4 w-4" />} label="Pending cases" value={metrics ? String(metrics.pendingCases ?? "—") : "—"} sub="across all benches" tint="from-emerald-500 to-teal-500" />
+        <AdminStat icon={<Database className="h-4 w-4" />} label="Services online" value={health ? `${Object.values(health).filter((s) => s.status === "operational").length}/${Object.keys(health).length}` : "—"} sub="per live health check" tint="from-violet-500 to-fuchsia-500" />
       </div>
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
@@ -52,30 +68,29 @@ export default function AdminOverviewPage() {
           <CardHeader className="flex-row items-start justify-between space-y-0">
             <div>
               <CardTitle className="flex items-center gap-2"><ServerCog className="h-4 w-4 text-brand-electric" /> Platform health</CardTitle>
-              <CardDescription>All systems operational</CardDescription>
+              <CardDescription>{loadingHealth ? "Checking live service status…" : "Live status from the /health/deep probe"}</CardDescription>
             </div>
-            <Badge variant="success" className="gap-1"><ShieldCheck className="h-3 w-3" /> Operational</Badge>
+            <Badge variant={overallOperational ? "success" : "warning"} className="gap-1">
+              <ShieldCheck className="h-3 w-3" /> {loadingHealth ? "Checking…" : overallOperational ? "Operational" : "Degraded"}
+            </Badge>
           </CardHeader>
           <CardContent className="grid gap-3 pt-0 sm:grid-cols-2">
-            {[
-              { name: "API Gateway", detail: "99.99% · 240 req/s", pct: 100, ok: true },
-              { name: "AI Summarisation engine", detail: "Healthy · 1.2s p95", pct: 100, ok: true },
-              { name: "Translation pipeline", detail: "Healthy · 12 languages", pct: 100, ok: true },
-              { name: "SMS / WhatsApp gateway", detail: "Healthy · 14k msgs/hr", pct: 100, ok: true },
-              { name: "Audio generation", detail: "Healthy · 96/slot", pct: 100, ok: true },
-              { name: "Backup & DR", detail: "Last backup 04:00 IST", pct: 100, ok: true },
-            ].map((s) => (
-              <div key={s.name} className="rounded-xl border p-3.5">
-                <div className="flex items-center justify-between">
-                  <p className="text-sm font-medium">{s.name}</p>
-                  <span className={cn("h-2 w-2 rounded-full", s.ok ? "bg-emerald-500" : "bg-rose-500")} />
-                </div>
-                <p className="mt-1 text-xs text-muted-foreground">{s.detail}</p>
-                <div className="mt-2 h-1 overflow-hidden rounded-full bg-muted">
-                  <div className="h-full rounded-full bg-gradient-to-r from-emerald-500 to-teal-400" style={{ width: `${s.pct}%` }} />
-                </div>
-              </div>
-            ))}
+            {loadingHealth || !health
+              ? Array.from({ length: 6 }).map((_, i) => <Skeleton key={i} className="h-[76px] rounded-xl" />)
+              : serviceRows.map((s) => {
+                  const svc = health[s.key];
+                  if (!svc) return null;
+                  const ok = svc.status === "operational";
+                  return (
+                    <div key={s.key} className="rounded-xl border p-3.5">
+                      <div className="flex items-center justify-between">
+                        <p className="text-sm font-medium">{s.name}</p>
+                        <span className={cn("h-2 w-2 rounded-full", ok ? "bg-emerald-500" : svc.status === "degraded" ? "bg-amber-500" : "bg-rose-500")} />
+                      </div>
+                      <p className="mt-1 text-xs text-muted-foreground">{svc.detail}</p>
+                    </div>
+                  );
+                })}
           </CardContent>
         </Card>
 
@@ -166,12 +181,14 @@ export default function AdminOverviewPage() {
             <div className="flex items-start gap-3">
               <ShieldAlert className="mt-0.5 h-5 w-5 shrink-0 text-amber-500" />
               <div>
-                <p className="text-sm font-semibold">Security posture: Strong</p>
-                <p className="mt-0.5 text-xs text-muted-foreground">MFA adoption at 92%. Review the 3 suspended accounts and 1 role elevation request pending approval.</p>
+                <p className="text-sm font-semibold">Security posture: {activeUsers === 0 ? "Review" : users && users.length > 0 ? (users.filter((u) => u.twoFactorEnabled).length / users.length) * 100 >= 80 ? "Strong" : "Watch" : "Review"}</p>
+                <p className="mt-0.5 text-xs text-muted-foreground">
+                  {users ? `${users.filter((u) => u.twoFactorEnabled).length} of ${users.length} accounts have 2FA enabled · ${users.filter((u) => u.status === "SUSPENDED").length} suspended.` : "Loading account posture…"}
+                </p>
               </div>
             </div>
             <Button size="sm" variant="outline" className="gap-1" asChild>
-              <Link href="/admin/audit"><ShieldCheck className="h-3.5 w-3.5" /> Security centre</Link>
+              <Link href="/admin/security"><ShieldCheck className="h-3.5 w-3.5" /> Security centre</Link>
             </Button>
           </CardContent>
         </Card>

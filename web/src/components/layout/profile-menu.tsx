@@ -26,6 +26,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { useAuth } from "@/lib/auth-context";
+import { openAssistant } from "@/lib/download";
 import { initials } from "@/lib/utils";
 
 export function ProfileMenu() {
@@ -77,10 +78,10 @@ export function ProfileMenu() {
           <DropdownMenuItem onClick={() => router.push("/help")}>
             <LifeBuoy className="h-4 w-4" /> Help Centre
           </DropdownMenuItem>
-          <DropdownMenuItem onClick={() => router.push("/#ai")}>
+          <DropdownMenuItem onClick={openAssistant}>
             <Sparkles className="h-4 w-4" /> AI Assistant
           </DropdownMenuItem>
-          <DropdownMenuItem onClick={() => router.push("/shortcuts")}>
+          <DropdownMenuItem onClick={() => router.push("/help#shortcuts")}>
             <Keyboard className="h-4 w-4" /> Keyboard shortcuts
           </DropdownMenuItem>
         </DropdownMenuGroup>

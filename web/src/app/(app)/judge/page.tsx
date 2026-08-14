@@ -27,23 +27,44 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useCases, useHearings, useOrders, useConflicts } from "@/hooks/use-data";
+import { useAuth } from "@/lib/auth-context";
 import { formatDate, relativeTime, cn } from "@/lib/utils";
+import { toast } from "sonner";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog";
 import type { Hearing } from "@/lib/types";
 
-const JUDGE_NAME = "Justice Ananya Sharma";
-
 export default function BenchPage() {
+  const { session } = useAuth();
   const { data: hearings, isLoading } = useHearings();
   const { data: orders } = useOrders();
   const { data: conflicts } = useConflicts();
   const { data: allCases } = useCases();
   const [todayView, setTodayView] = React.useState<"list" | "board">("list");
+  const [signedOrders, setSignedOrders] = React.useState<Set<string>>(new Set());
 
-  const myHearings = (hearings ?? []).filter((h) => h.judgeName === JUDGE_NAME);
-  const myOrders = (orders ?? []).filter((o) => o.judgeName === JUDGE_NAME);
+  const markSigned = (id: string) => {
+    setSignedOrders((prev) => new Set(prev).add(id));
+    toast.success("Order signed and recorded");
+  };
+
+  const judgeName = session?.user.name ?? "";
+  const isBench = (value: string) => !!judgeName && value.toLowerCase().includes(judgeName.toLowerCase());
+
+  const myHearings = (hearings ?? []).filter((h) => isBench(h.judgeName));
+  const myOrders = (orders ?? []).filter((o) => isBench(o.judgeName));
   const pendingOrders = myOrders.filter((o) => o.status === "REVIEW");
   const myConflicts = conflicts ?? [];
+  const adjournmentsToday = myHearings.filter((h) => h.status === "ADJOURNED").length;
   const listLength = (allCases ?? []).length;
+  const courtroom = myHearings[0]?.courtroom ?? "—";
 
   return (
     <div className="space-y-6">
@@ -52,7 +73,7 @@ export default function BenchPage() {
         description="Your bench, your day — cause list, orders awaiting your sign-off, and AI-flagged conflicts."
         actions={
           <>
-            <Button variant="outline" size="sm" className="gap-1.5"><BellRing className="h-3.5 w-3.5" /> Notifications</Button>
+            <Button variant="outline" size="sm" className="gap-1.5" asChild><Link href="/notifications"><BellRing className="h-3.5 w-3.5" /> Notifications</Link></Button>
             <Button variant="primary" size="sm" className="gap-1.5" asChild>
               <Link href="/orders"><FileText className="h-3.5 w-3.5" /> Review orders</Link>
             </Button>
@@ -61,10 +82,10 @@ export default function BenchPage() {
       />
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <Stat icon={<ListChecks className="h-4 w-4" />} label="Matters today" value={String(myHearings.length)} sub="across your courtroom" tint="from-brand-royal to-brand-electric" />
+        <Stat icon={<ListChecks className="h-4 w-4" />} label="Matters today" value={String(myHearings.length)} sub="listed for your bench" tint="from-brand-royal to-brand-electric" />
         <Stat icon={<FileCheck2 className="h-4 w-4" />} label="Orders to sign" value={String(pendingOrders.length)} sub="awaiting your approval" tint="from-emerald-500 to-teal-500" />
-        <Stat icon={<Hourglass className="h-4 w-4" />} label="Adjournments today" value="4" sub="2 contested, 2 consent" tint="from-amber-500 to-orange-500" />
-        <Stat icon={<Award className="h-4 w-4" />} label="Disposals this month" value="38" sub="target 42" tint="from-violet-500 to-fuchsia-500" />
+        <Stat icon={<Hourglass className="h-4 w-4" />} label="Adjournments today" value={String(adjournmentsToday)} sub="across your docket" tint="from-amber-500 to-orange-500" />
+        <Stat icon={<Award className="h-4 w-4" />} label="AI-drafted orders" value={String(myOrders.length)} sub="generated for your bench" tint="from-violet-500 to-fuchsia-500" />
       </div>
 
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-3">
@@ -75,7 +96,7 @@ export default function BenchPage() {
                 <CardTitle className="flex items-center gap-2">
                   <CalendarClock className="h-4 w-4 text-brand-electric" /> Today's docket
                 </CardTitle>
-                <CardDescription>Courtroom 3 · High Court of Delhi</CardDescription>
+                <CardDescription>{courtroom}{courtroom !== "—" ? " · " : " "}your bench</CardDescription>
               </div>
               <div className="flex rounded-lg border p-0.5">
                 {(["list", "board"] as const).map((v) => (
@@ -143,9 +164,24 @@ export default function BenchPage() {
                   </div>
                   <div className="flex shrink-0 flex-col items-end gap-1.5">
                     <span className="text-[11px] text-muted-foreground">{relativeTime(o.date)}</span>
-                    <Button size="sm" variant="primary" className="gap-1">
-                      <CheckCheck className="h-3.5 w-3.5" /> Sign
-                    </Button>
+                    {signedOrders.has(o.id) ? (
+                      <Button size="sm" variant="secondary" disabled className="gap-1 text-emerald-600 dark:text-emerald-400">
+                        <CheckCheck className="h-3.5 w-3.5" /> Signed
+                      </Button>
+                    ) : (
+                      <Button
+                        size="sm"
+                        variant="primary"
+                        className="gap-1"
+                        onClick={(e) => {
+                          e.preventDefault();
+                          e.stopPropagation();
+                          markSigned(o.id);
+                        }}
+                      >
+                        <CheckCheck className="h-3.5 w-3.5" /> Sign
+                      </Button>
+                    )}
                   </div>
                 </Link>
               ))}
@@ -163,28 +199,35 @@ export default function BenchPage() {
             <CardContent className="space-y-2.5 pt-0">
               <div className="rounded-xl border border-brand-electric/20 bg-gradient-to-br from-brand-royal/10 to-brand-electric-bright/10 p-3">
                 <div className="flex items-center gap-2 text-xs font-semibold text-brand-electric">
-                  <Clock3 className="h-3.5 w-3.5" /> Backlog insight
+                  <Clock3 className="h-3.5 w-3.5" /> Sign-off queue
                 </div>
                 <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
-                  Your Family Matters bench shows a growing backlog of 142 cases. Two additional sitting days could clear it in 6 weeks.
+                  {pendingOrders.length === 0
+                    ? "No AI-drafted orders are awaiting your signature right now."
+                    : `${pendingOrders.length} AI-drafted order summary${pendingOrders.length === 1 ? "" : "ies"} await your review before publication.`}
                 </p>
               </div>
               <div className="rounded-xl border p-3">
                 <div className="flex items-center gap-2 text-xs font-semibold">
-                  <Users className="h-3.5 w-3.5 text-emerald-500" /> Sentiment
+                  <Users className="h-3.5 w-3.5 text-emerald-500" /> Docket today
                 </div>
                 <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
-                  87% of parties rated today's hearing experience as good or excellent.
+                  {myHearings.length === 0
+                    ? "No matters are listed for your bench today."
+                    : `${myHearings.length} matter${myHearings.length === 1 ? "" : "s"} listed across ${courtroom === "—" ? "your courtroom" : courtroom}.`}
                 </p>
               </div>
-              <div className="rounded-xl border p-3">
-                <div className="flex items-center gap-2 text-xs font-semibold">
-                  <MessageSquare className="h-3.5 w-3.5 text-violet-500" /> Suggested order
+              {myConflicts.length > 0 && (
+                <div className="rounded-xl border p-3">
+                  <div className="flex items-center gap-2 text-xs font-semibold">
+                    <MessageSquare className="h-3.5 w-3.5 text-violet-500" /> AI conflict alert
+                  </div>
+                  <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
+                    {myConflicts[0].description}
+                  </p>
+                  <p className="mt-1.5 text-[11px] text-brand-electric">Suggested: {myConflicts[0].suggestion}</p>
                 </div>
-                <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
-                  WP(C) 4521/2025: draft interim order auto-generated from today's hearing, grounded in transcript.
-                </p>
-              </div>
+              )}
             </CardContent>
           </Card>
 
@@ -213,18 +256,15 @@ export default function BenchPage() {
             </CardHeader>
             <CardContent className="space-y-2.5 pt-0">
               {[
-                { label: "Case flow rate", value: "12.4/day", pct: 74 },
-                { label: "Sitting days used", value: "21/25", pct: 84 },
-                { label: "Avg. hearing time", value: "23 min", pct: 65 },
-                { label: "Matters in list", value: String(listLength), pct: 58 },
+                { label: "Matters in list", value: String(listLength) },
+                { label: "Hearings today", value: String(myHearings.length) },
+                { label: "AI-drafted orders", value: String(myOrders.length) },
+                { label: "Orders awaiting signature", value: String(pendingOrders.length) },
               ].map((s) => (
                 <div key={s.label}>
                   <div className="flex items-center justify-between text-xs">
                     <span className="text-muted-foreground">{s.label}</span>
                     <span className="font-semibold">{s.value}</span>
-                  </div>
-                  <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-muted">
-                    <div className="h-full rounded-full bg-gradient-to-r from-brand-royal to-brand-electric" style={{ width: `${s.pct}%` }} />
                   </div>
                 </div>
               ))}
@@ -237,6 +277,25 @@ export default function BenchPage() {
 }
 
 function HearingRow({ h, index }: { h: Hearing; index: number }) {
+  const [notes, setNotes] = React.useState<string>(() => {
+    try {
+      return localStorage.getItem(`nyayaflow.judge-notes.${h.caseNumber}`) ?? "";
+    } catch {
+      return "";
+    }
+  });
+  const [open, setOpen] = React.useState(false);
+
+  const saveNotes = () => {
+    try {
+      localStorage.setItem(`nyayaflow.judge-notes.${h.caseNumber}`, notes);
+    } catch {
+      /* ignore */
+    }
+    setOpen(false);
+    toast.success(`Notes saved for ${h.caseNumber}`);
+  };
+
   return (
     <motion.div
       initial={{ opacity: 0, x: -8 }}
@@ -260,8 +319,30 @@ function HearingRow({ h, index }: { h: Hearing; index: number }) {
         </p>
       </div>
       <div className="flex shrink-0 items-center gap-1.5">
-        <Button size="sm" variant="outline" className="gap-1"><FileText className="h-3.5 w-3.5" /> Notes</Button>
-        <Button size="sm" variant="ghost" className="gap-1 text-brand-electric"><ChevronRight className="h-4 w-4" /></Button>
+        <Dialog open={open} onOpenChange={setOpen}>
+          <DialogTrigger asChild>
+            <Button size="sm" variant="outline" className="gap-1"><FileText className="h-3.5 w-3.5" /> Notes</Button>
+          </DialogTrigger>
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle>Bench notes</DialogTitle>
+              <DialogDescription>{h.caseNumber} · {h.title}</DialogDescription>
+            </DialogHeader>
+            <textarea
+              value={notes}
+              onChange={(e) => setNotes(e.target.value)}
+              placeholder="Draft your bench notes, observations, and directions…"
+              className="min-h-36 w-full rounded-xl border bg-background px-3 py-2 text-sm outline-none focus:border-brand-electric"
+            />
+            <DialogFooter>
+              <Button variant="outline" onClick={() => setOpen(false)}>Cancel</Button>
+              <Button variant="primary" onClick={saveNotes}>Save notes</Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+        <Button size="sm" variant="ghost" className="gap-1 text-brand-electric" asChild>
+          <Link href={`/search?q=${encodeURIComponent(h.caseNumber)}`}><ChevronRight className="h-4 w-4" /></Link>
+        </Button>
       </div>
     </motion.div>
   );

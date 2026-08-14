@@ -11,10 +11,11 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useCases, useHearings, useOrders } from "@/hooks/use-data";
 import { useAuth } from "@/lib/auth-context";
-import { formatDate, relativeTime, cn } from "@/lib/utils";
+import { speakText, stopSpeaking } from "@/lib/tts";
+import { downloadPdf, shareWhatsApp } from "@/lib/download";
+import { toast } from "sonner";
+import { formatDate, relativeTime, cn, partyMatches } from "@/lib/utils";
 import type { Case } from "@/lib/types";
-
-const MY_CASE_NUMBERS = ["WP(C) 4521/2025", "CS(OS) 1188/2024", "CRL.A 782/2024"];
 
 const STAGE_STYLES: Record<string, string> = {
   COMPLETE: "bg-emerald-500",
@@ -36,11 +37,26 @@ export default function LitigantPage() {
   const { data: hearings } = useHearings();
   const { data: orders } = useOrders();
   const [lang, setLang] = React.useState("en");
+  const [speaking, setSpeaking] = React.useState(false);
 
-  const myCases = (allCases ?? []).filter((c) => MY_CASE_NUMBERS.includes(c.caseNumber));
+  const toggleListen = (text: string) => {
+    if (speaking) {
+      stopSpeaking();
+      setSpeaking(false);
+      return;
+    }
+    const langCode = lang === "en" ? "en-IN" : lang;
+    if (!speakText(text, langCode, setSpeaking)) {
+      toast.error("Audio is not supported in this browser");
+    }
+  };
+
+  const partyName = session?.user.name ?? "";
+  const myCases = (allCases ?? []).filter((c) => partyMatches(partyName, c));
   const myCaseIds = myCases.map((c) => c.id);
+  const myCaseNumbers = myCases.map((c) => c.caseNumber);
   const myHearings = (hearings ?? []).filter((h) => myCaseIds.includes(h.caseId));
-  const myOrders = (orders ?? []).filter((o) => MY_CASE_NUMBERS.includes(o.caseNumber));
+  const myOrders = (orders ?? []).filter((o) => myCaseNumbers.includes(o.caseNumber));
 
   const name = session?.user.name.split(" ")[0] ?? "there";
 
@@ -51,8 +67,8 @@ export default function LitigantPage() {
         description={`Namaste, ${name}. Here is everything happening in your cases — in language you understand.`}
         actions={
           <>
-            <Button variant="outline" size="sm" className="gap-1.5">
-              <Bell className="h-3.5 w-3.5" /> Notification settings
+            <Button variant="outline" size="sm" className="gap-1.5" asChild>
+              <Link href="/notifications"><Bell className="h-3.5 w-3.5" /> Notification settings</Link>
             </Button>
             <Button variant="primary" size="sm" className="gap-1.5">
               <Languages className="h-3.5 w-3.5" />
@@ -83,7 +99,17 @@ export default function LitigantPage() {
         <div className="space-y-4 lg:col-span-2">
           {isLoading
             ? Array.from({ length: 3 }).map((_, i) => <Skeleton key={i} className="h-44 rounded-2xl" />)
-            : myCases.map((c, i) => <CaseCard key={c.id} case={c} index={i} />)}
+            : myCases.length === 0
+              ? (
+                  <div className="flex flex-col items-center gap-3 rounded-2xl border border-dashed p-10 text-center">
+                    <Scale className="h-8 w-8 text-muted-foreground/50" />
+                    <p className="text-sm font-medium">No cases on record</p>
+                    <p className="max-w-sm text-xs text-muted-foreground">
+                      Cases where your name appears as a party will appear here. Please contact the court help desk if you believe a case is missing.
+                    </p>
+                  </div>
+                )
+              : myCases.map((c, i) => <CaseCard key={c.id} case={c} index={i} />)}
         </div>
 
         <div className="space-y-4">
@@ -131,8 +157,33 @@ export default function LitigantPage() {
                   </div>
                   <p className="mt-2 text-sm leading-relaxed text-muted-foreground">{myOrders[0].aiSummary}</p>
                   <div className="mt-3 flex gap-2">
-                    <Button size="sm" variant="outline" className="flex-1 gap-1"><Headphones className="h-3.5 w-3.5" /> Listen</Button>
-                    <Button size="sm" variant="outline" className="flex-1 gap-1"><Download className="h-3.5 w-3.5" /> PDF</Button>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="flex-1 gap-1"
+                      onClick={() => toggleListen(`${myOrders[0].caseNumber}. ${myOrders[0].aiSummary}`)}
+                    >
+                      <Headphones className={cn("h-3.5 w-3.5", speaking && "animate-pulse text-brand-electric")} />
+                      {speaking ? "Stop" : "Listen"}
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="flex-1 gap-1"
+                      onClick={() => {
+                        downloadPdf(`${myOrders[0].caseNumber}-order-summary.pdf`, [
+                          "NYAYAFLOW — ORDER SUMMARY",
+                          `Case: ${myOrders[0].caseNumber}`,
+                          `Type: ${myOrders[0].type}`,
+                          `Date: ${formatDate(myOrders[0].date)}`,
+                          "",
+                          myOrders[0].aiSummary,
+                        ]);
+                        toast.success("Order summary PDF downloaded");
+                      }}
+                    >
+                      <Download className="h-3.5 w-3.5" /> PDF
+                    </Button>
                   </div>
                 </div>
               ) : (
@@ -152,10 +203,17 @@ export default function LitigantPage() {
                 <span className="flex items-center gap-2"><Phone className="h-4 w-4 text-brand-electric" /> Call 1516</span>
                 <ChevronRight className="h-4 w-4 text-muted-foreground" />
               </a>
-              <a href="#" className="flex items-center justify-between rounded-xl bg-muted/50 p-3 text-sm transition-colors hover:bg-muted">
+              <button
+                type="button"
+                onClick={() => {
+                  shareWhatsApp("Namaste, court update for you on NyayaFlow. Tap to view your case status: https://nyayaflow.in/litigant");
+                  toast.success("Opening WhatsApp with your court update");
+                }}
+                className="flex w-full items-center justify-between rounded-xl bg-muted/50 p-3 text-sm transition-colors hover:bg-muted"
+              >
                 <span className="flex items-center gap-2"><MessageCircle className="h-4 w-4 text-emerald-500" /> WhatsApp court updates</span>
                 <ChevronRight className="h-4 w-4 text-muted-foreground" />
-              </a>
+              </button>
               <Link href="/orders/translations" className="flex items-center justify-between rounded-xl bg-muted/50 p-3 text-sm transition-colors hover:bg-muted">
                 <span className="flex items-center gap-2"><Languages className="h-4 w-4 text-violet-500" /> Translation Centre</span>
                 <ChevronRight className="h-4 w-4 text-muted-foreground" />
@@ -191,7 +249,7 @@ function CaseCard({ case: c, index }: { case: Case; index: number }) {
             </div>
             <div className="shrink-0">
               <Button size="sm" variant="outline" className="gap-1" asChild>
-                <Link href="#"><Gavel className="h-3.5 w-3.5" /> Case details</Link>
+                <Link href={`/search?q=${encodeURIComponent(c.caseNumber)}`}><Gavel className="h-3.5 w-3.5" /> Case details</Link>
               </Button>
             </div>
           </div>

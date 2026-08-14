@@ -33,7 +33,8 @@ During evaluation the entire product runs against the mock runtime; swapping to 
 
 ## Security
 
-- MFA flags on every user; OTP verification endpoint in place (demo accepts any non-zero 6-digit code).
+- MFA flags on every user; OTP flow is real: cryptographically random 6-digit codes are stored only as HMAC-SHA256 digests, expire after 5 minutes, are single-use, invalidated on resend, and lock after 5 wrong attempts. The code is delivered to the account's **registered** email/phone only and is never returned to the browser (in development it is printed to the API console).
+- Auth endpoints: `POST /api/auth/login|signup|resend-otp|verify-otp|refresh|logout`, `GET /api/auth/me`. Refresh tokens are rotated (single-use) and stored as SHA-256 hashes.
 - RBAC enforced server-side — e.g. `/api/admin/*` returns 403 for non-admin roles (verified in CI smoke test).
 - Security headers set at both the Next config and NGINX layers (HSTS, X-Frame-Options, nosniff, Referrer-Policy).
 - Audit trail is append-only with a hash-chain integrity indicator.

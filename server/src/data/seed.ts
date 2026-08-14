@@ -1,5 +1,13 @@
 // Deterministic mock data runtime.
 // Mirrors web/src/lib/mock/* so the API and UI stay in sync when USE_MOCK=true.
+//
+// NOTE: seeded demo users carry a REAL bcrypt hash (never a "demo:" bypass)
+// so password verification follows exactly the same path as the database
+// runtime. Their credentials are DEV_DEMO_PASSWORD / "nyayaflow123" and every
+// demo account is clearly a synthetic demo record — never a real person.
+
+import bcrypt from "bcryptjs";
+import { config } from "../config.js";
 
 export type Role = "SUPER_ADMIN" | "ADMIN" | "JUDGE" | "LAWYER" | "LITIGANT" | "STAFF";
 
@@ -101,6 +109,7 @@ export interface SeedNotification {
   time: string;
   read: boolean;
   href: string;
+  userId?: string;
 }
 
 export interface SeedAuditEntry {
@@ -163,6 +172,14 @@ const COURTROOMS = [
   { id: "cr4", name: "Courtroom 4", courtId: "hc_delhi", floor: 4, capacity: 35 },
   { id: "cr5", name: "Courtroom 5", courtId: "hc_delhi", floor: 5, capacity: 40 },
   { id: "cr6", name: "Courtroom 6", courtId: "hc_delhi", floor: 5, capacity: 30 },
+];
+
+const COURTS = [
+  { id: "sc", name: "Supreme Court of India", shortName: "SC", city: "New Delhi", state: "Delhi", type: "SC", judges: 34, pendingCases: 78214, disposalRate: 79.2, utilization: 87 },
+  { id: "hc_delhi", name: "High Court of Delhi", shortName: "HC-Delhi", city: "New Delhi", state: "Delhi", type: "HC", judges: 60, pendingCases: 142630, disposalRate: 82.4, utilization: 84 },
+  { id: "hc_bombay", name: "High Court of Bombay", shortName: "HC-Bombay", city: "Mumbai", state: "Maharashtra", type: "HC", judges: 94, pendingCases: 410215, disposalRate: 76.8, utilization: 79 },
+  { id: "hc_karnataka", name: "High Court of Karnataka", shortName: "HC-Karnataka", city: "Bengaluru", state: "Karnataka", type: "HC", judges: 62, pendingCases: 287104, disposalRate: 81.1, utilization: 82 },
+  { id: "dc_central", name: "District Court — Central Delhi", shortName: "DC-Central", city: "New Delhi", state: "Delhi", type: "DISTRICT", judges: 88, pendingCases: 196540, disposalRate: 74.6, utilization: 71 },
 ];
 
 const PARTY_NAMES = [
@@ -426,6 +443,7 @@ export function generateSeedData() {
     judges: JUDGES,
     lawyers: LAWYERS,
     courtrooms: COURTROOMS,
+    courts: COURTS,
     cases,
     hearings,
     orders,
@@ -437,48 +455,55 @@ export function generateSeedData() {
   };
 }
 
+let usersCache: SeedUser[] | null = null;
+let usersHashCache: string | null = null;
+
 export function generateUsers(): SeedUser[] {
+  if (usersCache) return usersCache;
+  if (!usersHashCache) usersHashCache = bcrypt.hashSync(config.devDemoPassword, 10);
+  const hash = usersHashCache;
+
   const rows = [
-    ["u1", "Ananya Sharma", "a.sharma@hc-delhi.nic.in", "JUDGE", "Justice, High Court of Delhi", "hc_delhi"],
-    ["u2", "Vikram Rathore", "v.rathore@hc-delhi.nic.in", "JUDGE", "Justice, High Court of Delhi", "hc_delhi"],
-    ["u3", "Meera Krishnan", "m.krishnan@hc-delhi.nic.in", "JUDGE", "Justice, High Court of Delhi", "hc_delhi"],
-    ["u4", "Rohit Malhotra", "r.malhotra@hc-delhi.nic.in", "JUDGE", "Justice, High Court of Delhi", "hc_delhi"],
-    ["u5", "Karan Mehta", "karan@mehtaassociates.in", "LAWYER", "Senior Advocate, Mehta & Associates", "hc_delhi"],
-    ["u6", "Shreya Iyer", "shreya@iyerchambers.in", "LAWYER", "Advocate, Iyer Chambers", "hc_delhi"],
-    ["u7", "Aditya Rao", "aditya@raolaw.in", "LAWYER", "Advocate, Rao Law Partners", "hc_delhi"],
-    ["u8", "Nandini Ghosh", "nandini@ghoshco.in", "LAWYER", "Advocate, Ghosh & Co.", "hc_delhi"],
-    ["u9", "S. Balasubramanian", "s.bala@supremecourt.nic.in", "JUDGE", "Justice, Supreme Court of India", "sc"],
-    ["u10", "Priya Deshmukh", "p.deshmukh@hc-bombay.nic.in", "JUDGE", "Justice, High Court of Bombay", "hc_bombay"],
-    ["u11", "Ramesh Kulkarni", "ramesh.kulkarni@nic.in", "STAFF", "Court Master, Delhi HC", "hc_delhi"],
-    ["u12", "Farhan Ali", "f.ali@dc-central.nic.in", "JUDGE", "Judge, District Court — Central", "dc_central"],
-    ["u13", "Divya Menon", "d.menon@dc-central.nic.in", "JUDGE", "Judge, District Court — Central", "dc_central"],
-    ["u14", "Sana Khan", "sana@khanpartners.in", "LAWYER", "Advocate, Khan & Partners", "hc_delhi"],
-    ["u15", "Rajendra Prasad", "rajendra.prasad@gmail.com", "LITIGANT", "Litigant", "hc_delhi"],
-    ["u16", "Meena Kumari", "meena.kumari@gmail.com", "LITIGANT", "Litigant", "hc_delhi"],
-    ["u17", "Ishaan Verma", "ishaan@vermalaw.in", "LAWYER", "Advocate, Verma Law Chambers", "hc_delhi"],
-    ["u18", "Tanvi Joshi", "tanvi@joshiassociates.in", "LAWYER", "Advocate, Joshi Associates", "hc_delhi"],
-    ["u19", "Aisha Verma", "aisha@nyayaflow.nic.in", "SUPER_ADMIN", "Platform Administrator", "hc_delhi"],
-    ["u20", "Dev Kapoor", "dev@nyayaflow.nic.in", "ADMIN", "System Administrator", "hc_delhi"],
-    ["u21", "Ananya Sharma", "judge@nyayaflow.in", "JUDGE", "Justice, High Court of Delhi", "hc_delhi"],
-    ["u22", "Karan Mehta", "lawyer@nyayaflow.in", "LAWYER", "Senior Advocate, Mehta & Associates", "hc_delhi"],
-    ["u23", "Rajendra Prasad", "citizen@nyayaflow.in", "LITIGANT", "Litigant", "hc_delhi"],
-    ["u24", "Priya Deshmukh", "admin@nyayaflow.in", "ADMIN", "Court Administrator", "hc_delhi"],
+    ["u1", "Ananya Sharma", "a.sharma@hc-delhi.nic.in", "JUDGE", "Justice, High Court of Delhi", "hc_delhi", "+91 90000 00001"],
+    ["u2", "Vikram Rathore", "v.rathore@hc-delhi.nic.in", "JUDGE", "Justice, High Court of Delhi", "hc_delhi", "+91 90000 00002"],
+    ["u3", "Meera Krishnan", "m.krishnan@hc-delhi.nic.in", "JUDGE", "Justice, High Court of Delhi", "hc_delhi", "+91 90000 00003"],
+    ["u4", "Rohit Malhotra", "r.malhotra@hc-delhi.nic.in", "JUDGE", "Justice, High Court of Delhi", "hc_delhi", "+91 90000 00004"],
+    ["u5", "Karan Mehta", "karan@mehtaassociates.in", "LAWYER", "Senior Advocate, Mehta & Associates", "hc_delhi", "+91 90000 00005"],
+    ["u6", "Shreya Iyer", "shreya@iyerchambers.in", "LAWYER", "Advocate, Iyer Chambers", "hc_delhi", "+91 90000 00006"],
+    ["u7", "Aditya Rao", "aditya@raolaw.in", "LAWYER", "Advocate, Rao Law Partners", "hc_delhi", "+91 90000 00007"],
+    ["u8", "Nandini Ghosh", "nandini@ghoshco.in", "LAWYER", "Advocate, Ghosh & Co.", "hc_delhi", "+91 90000 00008"],
+    ["u9", "S. Balasubramanian", "s.bala@supremecourt.nic.in", "JUDGE", "Justice, Supreme Court of India", "sc", "+91 90000 00009"],
+    ["u10", "Priya Deshmukh", "p.deshmukh@hc-bombay.nic.in", "JUDGE", "Justice, High Court of Bombay", "hc_bombay", "+91 90000 00010"],
+    ["u11", "Ramesh Kulkarni", "ramesh.kulkarni@nic.in", "STAFF", "Court Master, Delhi HC", "hc_delhi", "+91 90000 00011"],
+    ["u12", "Farhan Ali", "f.ali@dc-central.nic.in", "JUDGE", "Judge, District Court — Central", "dc_central", "+91 90000 00012"],
+    ["u13", "Divya Menon", "d.menon@dc-central.nic.in", "JUDGE", "Judge, District Court — Central", "dc_central", "+91 90000 00013"],
+    ["u14", "Sana Khan", "sana@khanpartners.in", "LAWYER", "Advocate, Khan & Partners", "hc_delhi", "+91 90000 00014"],
+    ["u15", "Rajendra Prasad", "rajendra.prasad@gmail.com", "LITIGANT", "Litigant", "hc_delhi", "+91 90000 00015"],
+    ["u16", "Meena Kumari", "meena.kumari@gmail.com", "LITIGANT", "Litigant", "hc_delhi", "+91 90000 00016"],
+    ["u17", "Ishaan Verma", "ishaan@vermalaw.in", "LAWYER", "Advocate, Verma Law Chambers", "hc_delhi", "+91 90000 00017"],
+    ["u18", "Tanvi Joshi", "tanvi@joshiassociates.in", "LAWYER", "Advocate, Joshi Associates", "hc_delhi", "+91 90000 00018"],
+    ["u19", "Aisha Verma", "aisha@nyayaflow.nic.in", "SUPER_ADMIN", "Platform Administrator", "hc_delhi", "+91 90000 00019"],
+    ["u20", "Dev Kapoor", "dev@nyayaflow.nic.in", "ADMIN", "System Administrator", "hc_delhi", "+91 90000 00020"],
+    ["u21", "Ananya Sharma", "judge@nyayaflow.in", "JUDGE", "Justice, High Court of Delhi", "hc_delhi", "+91 90000 00021"],
+    ["u22", "Karan Mehta", "lawyer@nyayaflow.in", "LAWYER", "Senior Advocate, Mehta & Associates", "hc_delhi", "+91 90000 00022"],
+    ["u23", "Rajendra Prasad", "citizen@nyayaflow.in", "LITIGANT", "Litigant", "hc_delhi", "+91 90000 00023"],
+    ["u24", "Priya Deshmukh", "admin@nyayaflow.in", "ADMIN", "Court Administrator", "hc_delhi", "+91 90000 00024"],
   ] as const;
 
-  return rows.map(([id, name, email, role, title, courtId], i) => ({
+  return (usersCache = rows.map(([id, name, email, role, title, courtId, phone], i) => ({
     id,
     name,
     email,
-    passwordHash: "demo:no-password-check",
+    passwordHash: hash,
     role: role as Role,
     title,
     courtId,
-    phone: undefined,
+    phone,
     twoFactorEnabled: seeded(`mfa-${i}`) > 0.25,
     status: seeded(`st-${i}`) > 0.94 ? "SUSPENDED" : "ACTIVE",
     lastActiveAt: daysFromNow(-Math.floor(seeded(`act-${i}`) * 3)),
     createdAt: daysFromNow(-60 - Math.floor(seeded(`crt-${i}`) * 700)),
-  }));
+  })));
 }
 
-export { JUDGES, LAWYERS, COURTROOMS, seeded, daysFromNow, todayISO, isoToDateOnly };
+export { JUDGES, LAWYERS, COURTROOMS, COURTS, seeded, daysFromNow, todayISO, isoToDateOnly };

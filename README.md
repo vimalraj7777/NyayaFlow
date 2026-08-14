@@ -49,7 +49,7 @@ npm run dev          # starts web :3000 + api :4000
 
 ### Demo accounts
 
-Any seeded email works with any password (mock verifier). Examples:
+- **Mock mode** (`NEXT_PUBLIC_USE_MOCK_API=true`): the seeded accounts above work with the demo password — **`nyayaflow123`** (min. 8 chars). OTP verification still runs against the real API; in development the code is printed to the API console (no provider configured), never returned to the browser.
 
 | Role        | Email                        |
 |-------------|------------------------------|
@@ -59,6 +59,10 @@ Any seeded email works with any password (mock verifier). Examples:
 | Staff       | ramesh.kulkarni@nic.in       |
 | Citizen     | rajendra.prasad@gmail.com    |
 | Super admin | aisha@nyayaflow.nic.in       |
+
+- **Real API mode** (`NEXT_PUBLIC_USE_MOCK_API=false`): the DB seed sets the same password for every account — **`nyayaflow123`** (e.g. `judge@nyayaflow.in` / `nyayaflow123`). Sign-in requires the real OTP flow: the code is sent to the account's **registered email/phone** (delivered via the configured provider, or printed to the API console in development) and is valid for 5 minutes, with a resend cooldown and an attempt limit. Demo accounts that require 2FA show the recipient only — never a code.
+
+> If you previously ran in mock mode and then switch to the real API, clear your browser's `nyayaflow.session` localStorage entry (or sign out) so the stale mock token is replaced — the app now redirects to login automatically on a 401.
 
 ## Modules
 

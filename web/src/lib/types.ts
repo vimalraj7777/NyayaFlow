@@ -140,6 +140,43 @@ export interface NotificationItem {
   href: string;
 }
 
+export interface ApiNotification {
+  id: string;
+  type: string;
+  title: string;
+  description: string;
+  time: string;
+  read: boolean;
+  href?: string;
+}
+
+export interface Lawyer {
+  id: string;
+  name: string;
+  city: string;
+  pendingCases: number;
+}
+
+export interface AudioFile {
+  id: string;
+  orderId: string;
+  languageCode: string;
+  status: "QUEUED" | "READY" | "FAILED";
+  provider: string;
+  url: string;
+  durationSec?: number;
+  note?: string;
+  createdAt: string;
+}
+
+export interface SystemServiceStatus {
+  status: "operational" | "degraded" | "unavailable";
+  detail: string;
+  checkedAt: string;
+}
+
+export type SystemHealth = Record<string, SystemServiceStatus>;
+
 export interface ScheduleConflict {
   id: string;
   type: "JUDGE_OVERLAP" | "LAWYER_OVERLAP" | "COURTROOM_OVERLAP" | "UNREALISTIC_BACKLOG";

@@ -3,7 +3,8 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { api } from "@/lib/api/client";
-import type { Case, DashboardMetrics, Hearing, Order, ScheduleConflict, Translation } from "@/lib/types";
+import type { AdminUser, AuditEntry } from "@/lib/mock/data";
+import type { ApiNotification, Case, Court, Courtroom, DashboardMetrics, Hearing, Judge, Lawyer, Order, ScheduleConflict, SystemHealth, Translation } from "@/lib/types";
 
 const staleTime = 1000 * 60 * 5;
 
@@ -98,7 +99,7 @@ export function useConflicts() {
 }
 
 export function useNotifications() {
-  return useQuery({
+  return useQuery<ApiNotification[]>({
     queryKey: ["notifications"],
     queryFn: api.notifications.list,
     staleTime: 1000 * 30,
@@ -106,7 +107,7 @@ export function useNotifications() {
 }
 
 export function useAdminUsers() {
-  return useQuery({
+  return useQuery<AdminUser[]>({
     queryKey: ["admin", "users"],
     queryFn: api.admin.users,
     staleTime,
@@ -114,10 +115,67 @@ export function useAdminUsers() {
 }
 
 export function useAuditLogs() {
-  return useQuery({
+  return useQuery<AuditEntry[]>({
     queryKey: ["admin", "audit"],
     queryFn: api.admin.audit,
     staleTime,
+  });
+}
+
+export function useSystemHealth() {
+  return useQuery<SystemHealth>({
+    queryKey: ["admin", "system-health"],
+    queryFn: api.admin.systemHealth,
+    staleTime: 1000 * 30,
+  });
+}
+
+export function useCourts() {
+  return useQuery<Court[]>({
+    queryKey: ["admin", "courts"],
+    queryFn: api.admin.courts,
+    staleTime,
+  });
+}
+
+export function useCourtrooms() {
+  return useQuery<Courtroom[]>({
+    queryKey: ["admin", "courtrooms"],
+    queryFn: api.admin.courtrooms,
+    staleTime,
+  });
+}
+
+export function useJudges() {
+  return useQuery<Judge[]>({
+    queryKey: ["admin", "judges"],
+    queryFn: api.admin.judges,
+    staleTime,
+  });
+}
+
+export function useLawyers() {
+  return useQuery<Lawyer[]>({
+    queryKey: ["admin", "lawyers"],
+    queryFn: api.admin.lawyers,
+    staleTime,
+  });
+}
+
+export function useDocuments(caseId?: string) {
+  return useQuery({
+    queryKey: ["documents", caseId ?? "all"],
+    queryFn: () => api.documents.list(caseId),
+    staleTime,
+  });
+}
+
+export function useAudio(orderId: string) {
+  return useQuery({
+    queryKey: ["audio", orderId],
+    queryFn: () => api.audio.list(orderId),
+    enabled: !!orderId,
+    staleTime: 1000 * 30,
   });
 }
 

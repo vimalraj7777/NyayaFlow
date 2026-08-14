@@ -305,8 +305,11 @@ export function generateDashboardMetrics(): DashboardMetrics {
     avgDisposalDays: 241,
     avgDisposalDelta: -9.4,
     ordersAwaitingReview: orders.filter((o) => o.status === "REVIEW").length,
-    translationsToday: 36,
-    litigantEngagement: 94,
+    translationsToday: generateTranslations().length,
+    litigantEngagement: (() => {
+      const all = generateNotifications();
+      return Math.round((all.filter((n) => n.read).length / Math.max(all.length, 1)) * 100);
+    })(),
     caseTypes,
     judgeWorkload,
     courtUtilization,

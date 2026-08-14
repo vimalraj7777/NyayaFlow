@@ -3,14 +3,16 @@
 import * as React from "react";
 import Link from "next/link";
 import { motion } from "framer-motion";
-import { ArrowRight, FileText, Languages, Loader2, Mic, Plus, Sparkles } from "lucide-react";
+import { ArrowRight, FileText, Languages, Loader2, MessageCircle, Plus, Sparkles } from "lucide-react";
 import { PageHeader } from "@/components/shared/page-header";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { useOrders } from "@/hooks/use-data";
+import { useOrders, usePublishTranslations } from "@/hooks/use-data";
 import { cn, relativeTime } from "@/lib/utils";
+import { shareWhatsApp } from "@/lib/download";
+import { toast } from "sonner";
 
 const STATUS_STYLES: Record<string, { label: string; cls: string }> = {
   DRAFT: { label: "Draft", cls: "bg-muted text-muted-foreground" },
@@ -21,7 +23,13 @@ const STATUS_STYLES: Record<string, { label: string; cls: string }> = {
 
 export default function OrdersPage() {
   const { data: orders, isLoading } = useOrders();
+  const publish = usePublishTranslations();
   const [filter, setFilter] = React.useState<string>("all");
+
+  const handleResend = (o: { id: string; caseNumber: string; caseTitle: string; aiSummary: string }) => {
+    shareWhatsApp(`✅ Case update — ${o.caseNumber}: ${o.caseTitle}. ${o.aiSummary} — NyayaFlow`);
+    toast.success("Opening WhatsApp to resend the update");
+  };
 
   const filtered = orders?.filter((o) => filter === "all" || o.status === filter) ?? [];
 
@@ -100,30 +108,42 @@ export default function OrdersPage() {
                             <span className="flex items-center gap-1">
                               <Languages className="h-3 w-3" /> 12 languages
                             </span>
-                            <span className="flex items-center gap-1">
-                              <Mic className="h-3 w-3" /> Voice ready
-                            </span>
                           </div>
                         </div>
                         <div className="flex shrink-0 items-center gap-2 lg:flex-col lg:items-end">
                           {o.status === "REVIEW" && (
-                            <Button size="sm" className="gap-1">
-                              <Sparkles className="h-3.5 w-3.5" /> Review
+                            <Button size="sm" className="gap-1" asChild>
+                              <Link href={`/orders/${o.id}`}>
+                                <Sparkles className="h-3.5 w-3.5" /> Review
+                              </Link>
                             </Button>
                           )}
                           {o.status === "PUBLISHED" && (
-                            <Button size="sm" variant="outline" className="gap-1">
-                              <Languages className="h-3.5 w-3.5" /> Publish
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              className="gap-1"
+                              onClick={() => publish.mutate(o.id)}
+                              disabled={publish.isPending}
+                            >
+                              {publish.isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Languages className="h-3.5 w-3.5" />} Publish
                             </Button>
                           )}
                           {o.status === "SENT" && (
-                            <Button size="sm" variant="outline" className="gap-1">
-                              <Loader2 className="h-3.5 w-3.5" /> Resend
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              className="gap-1"
+                              onClick={() => handleResend(o)}
+                            >
+                              <MessageCircle className="h-3.5 w-3.5" /> Resend
                             </Button>
                           )}
                           {o.status === "DRAFT" && (
-                            <Button size="sm" className="gap-1">
-                              <Sparkles className="h-3.5 w-3.5" /> Finalise
+                            <Button size="sm" className="gap-1" asChild>
+                              <Link href={`/orders/${o.id}`}>
+                                <Sparkles className="h-3.5 w-3.5" /> Finalise
+                              </Link>
                             </Button>
                           )}
                           <Button size="sm" variant="ghost" className="gap-1 text-brand-electric" asChild>

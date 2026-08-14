@@ -42,6 +42,12 @@ export default function SearchPage() {
     }
   };
 
+  React.useEffect(() => {
+    const q = new URLSearchParams(window.location.search).get("q");
+    if (q && q.trim()) void runSearch(q);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   const visible = typeFilter === "all" ? results : results.filter((r) => r.type === typeFilter);
 
   return (

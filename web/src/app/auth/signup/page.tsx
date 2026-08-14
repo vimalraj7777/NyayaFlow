@@ -50,16 +50,18 @@ export default function SignupPage() {
   const onSubmit = async (values: FormValues) => {
     setPending(true);
     try {
-      await new Promise((r) => setTimeout(r, 1000));
       await signUp({
         name: values.name,
         email: values.email,
-        organization: values.organization,
         password: values.password,
         role,
+        title: values.organization,
       });
-      toast.success("Account created — verify to continue");
+      toast.success("Account created — a verification code has been sent");
       router.replace("/auth/verify");
+    } catch (err) {
+      const message = err instanceof Error ? err.message : "Could not create your account.";
+      toast.error(message);
     } finally {
       setPending(false);
     }
@@ -130,8 +132,8 @@ export default function SignupPage() {
             <Checkbox {...register("terms")} onCheckedChange={(c) => setValue("terms", c === true)} className="mt-0.5" />
             <span>
               I agree to the{" "}
-              <Link href="#" className="font-medium text-brand-electric hover:underline">Terms of Service</Link> and{" "}
-              <Link href="#" className="font-medium text-brand-electric hover:underline">Privacy Policy</Link>
+              <Link href="/legal/terms" className="font-medium text-brand-electric hover:underline">Terms of Service</Link> and{" "}
+              <Link href="/legal/privacy" className="font-medium text-brand-electric hover:underline">Privacy Policy</Link>
             </span>
           </label>
           {errors.terms && <p className="text-xs text-destructive">{errors.terms.message}</p>}
