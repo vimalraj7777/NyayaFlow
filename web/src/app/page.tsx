@@ -3,7 +3,8 @@
 import { useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { Navbar, Hero } from "@/components/landing/hero";
-import { MetricsTicker, TrustBadges } from "@/components/landing/visualization";
+import { GovHeader, ImpactSection, ServicesSection } from "@/components/landing/gov";
+import { TrustBadges } from "@/components/landing/visualization";
 import {
   FeaturesSection,
   HowItWorksSection,
@@ -23,14 +24,18 @@ export default function LandingPage() {
 
   return (
     <div className="min-h-screen bg-background">
+      <GovHeader />
       <Navbar />
-      <Hero />
-      <MetricsTicker />
-      <TrustBadges />
-      <FeaturesSection />
-      <HowItWorksSection />
-      <FreeForAllSection />
-      <CtaSection />
+      <main id="main">
+        <Hero />
+        <ImpactSection />
+        <ServicesSection />
+        <TrustBadges />
+        <FeaturesSection />
+        <HowItWorksSection />
+        <FreeForAllSection />
+        <CtaSection />
+      </main>
       <Footer />
     </div>
   );

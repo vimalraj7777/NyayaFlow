@@ -19,6 +19,7 @@ export default function VerifyPage() {
   const [verifying, setVerifying] = React.useState(false);
   const [resending, setResending] = React.useState(false);
   const [resendIn, setResendIn] = React.useState(pending?.resendCooldownSec ?? 60);
+  const [devCode, setDevCode] = React.useState<string | null>(null);
   const inputs = React.useRef<(HTMLInputElement | null)[]>([]);
 
   React.useEffect(() => {
@@ -33,6 +34,29 @@ export default function VerifyPage() {
     const t = window.setTimeout(() => setResendIn((s) => Math.max(0, s - 1)), 1000);
     return () => window.clearTimeout(t);
   }, [resendIn]);
+
+  // Development convenience: when no delivery provider is configured the code
+  // lives only in the server's in-memory dev mailbox (and console). Read it
+  // back and prefill the boxes so the local flow completes without watching
+  // the API console. This endpoint is a hard 404 in production.
+  const devReadable = pending?.environment === "development" && !pending.delivery?.delivered;
+  React.useEffect(() => {
+    if (!devReadable || !pending) return;
+    let cancelled = false;
+    api.auth
+      .devOtp(pending.transactionId)
+      .then(({ otp }) => {
+        if (cancelled) return;
+        setDevCode(otp);
+        setDigits(otp.split(""));
+      })
+      .catch(() => {
+        /* no dev code — the transaction may have come from another server */
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [devReadable, pending?.transactionId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const resendCode = async () => {
     if (!pending) return;
@@ -51,6 +75,17 @@ export default function VerifyPage() {
         resendCooldownSec: fresh.resendCooldownSec,
       };
       setPending(nextPending);
+      if (pending.environment === "development" && !fresh.delivery?.delivered) {
+        api.auth
+          .devOtp(fresh.transactionId)
+          .then(({ otp }) => {
+            setDevCode(otp);
+            setDigits(otp.split(""));
+          })
+          .catch(() => setDevCode(null));
+      } else {
+        setDevCode(null);
+      }
       toast.success("A fresh verification code has been sent");
     } catch (err) {
       const message = err instanceof ApiError ? err.message : "Could not resend the code. Please try again.";
@@ -97,7 +132,6 @@ export default function VerifyPage() {
   if (!pending) return null;
 
   const RecipientIcon = pending.channel === "EMAIL" ? Mail : Phone;
-  const deliveryFailed = !pending.delivery?.delivered;
 
   return (
     <AuthShell title="Verify your identity" description="A 6-digit code was sent to your registered contact.">
@@ -111,13 +145,20 @@ export default function VerifyPage() {
             <p className="text-xs text-muted-foreground">{pending.maskedRecipient}</p>
           </div>
         </div>
-        {deliveryFailed && pending.environment === "development" && (
-          <div className="mt-3 flex items-start gap-2 rounded-lg border border-amber-500/30 bg-amber-500/10 p-2.5 text-[11px] text-amber-700 dark:text-amber-400">
-            <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-            <span>
-              No delivery provider is configured, so no real message was sent. This is a development server — the code is
-              printed in the API console.
-            </span>
+        {devReadable && (
+          <div className="mt-3 rounded-lg border border-amber-500/30 bg-amber-500/10 p-2.5 text-[11px] text-amber-700 dark:text-amber-400">
+            <p className="flex items-center gap-1.5 font-medium">
+              <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+              Development server — no delivery provider is configured.
+            </p>
+            {devCode ? (
+              <p className="mt-1">
+                Your code is <code className="rounded bg-card px-1.5 py-0.5 font-mono text-sm font-bold tracking-widest text-amber-900 dark:text-amber-200">{devCode}</code>{" "}
+                (auto-filled below).
+              </p>
+            ) : (
+              <p className="mt-1">The code is printed in the API console. If you don't see it here, it was issued by a different server instance.</p>
+            )}
           </div>
         )}
         {pending.environment === "development" && (

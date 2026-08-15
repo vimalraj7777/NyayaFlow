@@ -113,7 +113,7 @@ export const TOOLS: NavItem[] = [
     title: "Translations",
     href: "/orders/translations",
     icon: Languages,
-    roles: COURT_STAFF,
+    roles: ALL,
   },
   {
     title: "AI Assistant",

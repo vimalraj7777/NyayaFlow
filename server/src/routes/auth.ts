@@ -7,7 +7,7 @@ import { authLimiter } from "../middleware/rateLimit.js";
 import { requireAuth, userAgent as userAgentFromReq } from "../middleware/auth.js";
 import { ah } from "../middleware/asyncHandler.js";
 import { signToken, signRefreshToken, verifyRefreshToken } from "../lib/jwt.js";
-import { hashOtp, verifyOtpHash, hashToken, generateOtp, maskEmail, maskPhone } from "../lib/otp.js";
+import { hashOtp, verifyOtpHash, hashToken, generateOtp, maskEmail, maskPhone, getDevOtp } from "../lib/otp.js";
 import { deliverOtp } from "../lib/delivery.js";
 import { rateLimitByKey } from "../lib/rateLimit.js";
 import { repo } from "../data/repo.js";
@@ -335,6 +335,27 @@ router.post("/verify-otp", authLimiter, ah(async (req, res) => {
   const session = await issueSession(txn.userId, ip, userAgentFromReq(req));
   res.json(session);
 }));
+
+// ---------------------------------------------------------------------------
+// Development-only OTP readback.
+//
+// When no email/SMS provider is configured the OTP is written to the in-memory
+// dev mailbox (and the server console) but is not delivered anywhere. This
+// endpoint lets a local development browser read that code so the flow can be
+// completed without watching the server console. It is gated on
+// config.isDevelopment and is a hard 404 in production — the mailbox is empty
+// there anyway, so nothing sensitive is ever exposed.
+// ---------------------------------------------------------------------------
+router.get("/dev-otp/:transactionId", (req, res) => {
+  if (!config.isDevelopment) {
+    throw new HttpError(404, "Not found");
+  }
+  const otp = getDevOtp(req.params.transactionId);
+  if (!otp) {
+    throw new HttpError(404, "No development code found for this transaction. It may have expired or been issued by a different server instance.");
+  }
+  res.json({ otp, expiresInSec: config.otpExpirySec });
+});
 
 // ---------------------------------------------------------------------------
 // Forgot / reset password (OTP-verified, account-scoped)

@@ -4,6 +4,13 @@ AI-powered judicial scheduling and citizen communication for the Indian judiciar
 
 A production-grade web platform that modernises court operations — smart cause-list scheduling with conflict detection, AI order summarisation translated into 12 Indian languages, role-based portals for judges, advocates, staff and citizens, and full institutional analytics.
 
+## What's new
+
+- **Government-styled landing page** — an official-portal homepage: tricolor header with the national flag, font-size (A−/A/A+) and language controls, skip-to-content link, an animated "National impact" statistics band, a government **e-Services** grid for citizens/advocates/judiciary/registry, a bento feature layout and a ministry-styled footer.
+- **Translations for everyone** — the Translations tool is now in the sidebar for all roles, and the translation centre returns one best-confidence translation per language (no duplicate keys).
+- **Keyboard shortcuts rewritten** — multi-key sequences (e.g. `g` then `d`) never fire while typing, and bare-letter shortcuts are ignored inside inputs; modifier shortcuts (`Ctrl+K`, `Ctrl+Shift+F`) still work everywhere.
+- **Accessible litigant language picker** — a proper standalone select (replaces an invalid nested `<select>`), plus an SVG favicon and smooth page scrolling.
+
 ## Repo layout
 
 ```
@@ -49,7 +56,7 @@ npm run dev          # starts web :3000 + api :4000
 
 ### Demo accounts
 
-- **Mock mode** (`NEXT_PUBLIC_USE_MOCK_API=true`): the seeded accounts above work with the demo password — **`nyayaflow123`** (min. 8 chars). OTP verification still runs against the real API; in development the code is printed to the API console (no provider configured), never returned to the browser.
+- **Mock mode** (`NEXT_PUBLIC_USE_MOCK_API=true`): the seeded accounts above work with the demo password — **`nyayaflow123`** (min. 8 chars). OTP verification still runs against the real API; in development the code is printed to the API console and also auto-filled into the verify page via a dev-only endpoint (never exposed in production).
 
 | Role        | Email                        |
 |-------------|------------------------------|
@@ -60,12 +67,13 @@ npm run dev          # starts web :3000 + api :4000
 | Citizen     | rajendra.prasad@gmail.com    |
 | Super admin | aisha@nyayaflow.nic.in       |
 
-- **Real API mode** (`NEXT_PUBLIC_USE_MOCK_API=false`): the DB seed sets the same password for every account — **`nyayaflow123`** (e.g. `judge@nyayaflow.in` / `nyayaflow123`). Sign-in requires the real OTP flow: the code is sent to the account's **registered email/phone** (delivered via the configured provider, or printed to the API console in development) and is valid for 5 minutes, with a resend cooldown and an attempt limit. Demo accounts that require 2FA show the recipient only — never a code.
+- **Real API mode** (`NEXT_PUBLIC_USE_MOCK_API=false`): the DB seed sets the same password for every account — **`nyayaflow123`** (e.g. `judge@nyayaflow.in` / `nyayaflow123`). Sign-in requires the real OTP flow: the code is sent to the account's **registered email/phone** (delivered via the configured provider, or printed to the API console in development) and is valid for 5 minutes, with a resend cooldown and an attempt limit. In development the verify page reads the code back automatically (dev-only endpoint) so the flow completes without watching the console. Demo accounts that require 2FA show the recipient only — never a code outside development.
 
 > If you previously ran in mock mode and then switch to the real API, clear your browser's `nyayaflow.session` localStorage entry (or sign out) so the stale mock token is replaced — the app now redirects to login automatically on a 401.
 
 ## Modules
 
+- **Landing / Government portal** — official homepage (`/`) with tricolor government header, font-size and language accessibility controls, national impact stats, e-Services directory and ministry footer.
 - **Dashboard** — live operations overview: pendency, hearings, disposal, workload, court utilisation.
 - **Cause List** — today's list with filters, courtroom tabs and status badges.
 - **Smart Scheduler** — drag-and-drop board by courtroom/bench, AI suggestions, conflict rail, undo/apply with decision transparency.

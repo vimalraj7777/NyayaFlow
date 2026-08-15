@@ -278,14 +278,19 @@ export const repo = {
       () => generateSeedData().translations,
       async (db) => {
         const rows = await db.translation.findMany({ orderBy: { confidence: "desc" } });
-        return rows.map((r) => ({
-          language: r.language,
-          languageCode: r.languageCode,
-          title: r.title,
-          body: r.body,
-          status: r.status as SeedTranslation["status"],
-          confidence: r.confidence,
-        }));
+        const byLanguage = new Map<string, SeedTranslation>();
+        for (const r of rows) {
+          if (byLanguage.has(r.languageCode)) continue;
+          byLanguage.set(r.languageCode, {
+            language: r.language,
+            languageCode: r.languageCode,
+            title: r.title,
+            body: r.body,
+            status: r.status as SeedTranslation["status"],
+            confidence: r.confidence,
+          });
+        }
+        return [...byLanguage.values()];
       },
     );
   },

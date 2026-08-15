@@ -26,10 +26,10 @@ const schema = z.object({
 type FormValues = z.infer<typeof schema>;
 
 const DEMO_ACCOUNTS = [
-  { label: "Judge", identifier: "judge@nyayaflow.in", icon: "⚖️" },
-  { label: "Advocate", identifier: "lawyer@nyayaflow.in", icon: "👩‍⚖️" },
-  { label: "Citizen", identifier: "citizen@nyayaflow.in", icon: "🧑‍💼" },
-  { label: "Admin", identifier: "admin@nyayaflow.in", icon: "🛡️" },
+  { label: "Judge", identifier: "judge@nyayaflow.in", password: "nyayaflow123", icon: "⚖️" },
+  { label: "Advocate", identifier: "lawyer@nyayaflow.in", password: "nyayaflow123", icon: "👩‍⚖️" },
+  { label: "Citizen", identifier: "citizen@nyayaflow.in", password: "nyayaflow123", icon: "🧑‍💼" },
+  { label: "Admin", identifier: "admin@nyayaflow.in", password: "nyayaflow123", icon: "🛡️" },
 ];
 
 const ENABLE_DEMO_ACCOUNTS = process.env.NEXT_PUBLIC_ENABLE_DEMO_ACCOUNTS === "true";
@@ -163,14 +163,17 @@ export default function LoginPage() {
             <Sparkles className="h-3 w-3" /> Demo environments
           </p>
           <p className="mb-2 text-[11px] text-muted-foreground">
-            Tap a role to prefill its identifier. Password for every demo account: <code className="rounded bg-card px-1">nyayaflow123</code>
+            Tap a role to prefill its demo credentials. Accounts marked with an OTP chip need the code shown on the next screen.
           </p>
           <div className="flex flex-wrap gap-1.5">
             {DEMO_ACCOUNTS.map((a) => (
               <button
                 key={a.label}
                 type="button"
-                onClick={() => setValue("identifier", a.identifier)}
+                onClick={() => {
+                  setValue("identifier", a.identifier);
+                  setValue("password", a.password);
+                }}
                 className="rounded-full border border-border/70 bg-card/60 px-2.5 py-1 text-[11px] font-medium text-muted-foreground transition-colors hover:border-brand-electric/40 hover:text-foreground"
               >
                 {a.icon} {a.label}

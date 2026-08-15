@@ -8,7 +8,6 @@ import {
   BarChart3,
   BellRing,
   Gauge,
-  HeartHandshake,
   Languages,
   LineChart,
   Mic,
@@ -20,6 +19,7 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Logo } from "@/components/brand";
+import { FlagMark } from "@/components/landing/gov";
 import { cn } from "@/lib/utils";
 
 const fadeUp = {
@@ -56,7 +56,7 @@ export function SectionHeading({
 }
 
 const FEATURES = [
-  { icon: LineChart, title: "Real-time dashboards", text: "Live hearings, disposals and backlog stream into the command center the moment they happen — no nightly batch jobs.", tag: "Analytics" },
+  { icon: LineChart, title: "Real-time dashboards", text: "Live hearings, disposals and backlog stream into the command center the moment they happen — no nightly batch jobs. Every bench, courtroom and registry sees the same truth at the same second.", tag: "Analytics", featured: true },
   { icon: Workflow, title: "Conflict-free scheduling", text: "A constraint engine respects judge availability, lawyer calendars, courtroom capacity and case priority.", tag: "Scheduling" },
   { icon: Gauge, title: "Workload intelligence", text: "Per-bench and per-courtroom load charts surface imbalance before it becomes a delay.", tag: "Analytics" },
   { icon: Languages, title: "12-language engine", text: "Orders summarised into plain language and translated into scheduled languages with confidence scoring.", tag: "AI" },
@@ -76,22 +76,40 @@ export function FeaturesSection() {
           title={<>Every module a court needs, <span className="text-gradient">one live system</span></>}
           description="Eight deeply-integrated capabilities share one data layer — so a listing created in scheduling updates analytics, alerts and citizens instantly."
         />
-        <div className="mt-16 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="mt-16 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
           {FEATURES.map((f, i) => (
             <motion.div
               key={f.title}
               {...fadeUp}
-              transition={{ ...fadeUp.transition, delay: (i % 4) * 0.08 }}
-              className="glass-panel glass-panel-hover group relative overflow-hidden rounded-3xl p-6"
+              transition={{ ...fadeUp.transition, delay: (i % 3) * 0.08 }}
+              className={cn(
+                "glass-panel glass-panel-hover group relative overflow-hidden rounded-3xl p-6",
+                f.featured && "sm:col-span-2 sm:p-8"
+              )}
             >
+              {f.featured && (
+                <div className="pointer-events-none absolute -right-8 -top-8 hidden h-full items-end gap-1.5 pr-10 pt-10 opacity-25 sm:flex" aria-hidden>
+                  {[28, 44, 34, 56, 40, 68].map((h, j) => (
+                    <span
+                      key={j}
+                      className="w-2.5 animate-pulse rounded-t-lg bg-gradient-to-t from-brand-royal to-brand-electric-bright"
+                      style={{ height: `${h * 2.2}px`, animationDelay: `${j * 0.15}s` }}
+                    />
+                  ))}
+                </div>
+              )}
               <span className="absolute right-4 top-4 rounded-full bg-brand-electric/10 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-brand-electric">
                 {f.tag}
               </span>
               <div className="mb-4 flex h-11 w-11 items-center justify-center rounded-2xl bg-gradient-to-br from-brand-royal/15 to-brand-electric-bright/15 text-brand-electric transition-transform duration-300 group-hover:scale-110 group-hover:rotate-3">
                 <f.icon className="h-5 w-5" />
               </div>
-              <h3 className="font-display text-base font-semibold">{f.title}</h3>
-              <p className="mt-2 text-sm leading-relaxed text-muted-foreground">{f.text}</p>
+              <h3 className={cn("font-display font-semibold", f.featured ? "text-lg sm:text-xl" : "text-base")}>
+                {f.title}
+              </h3>
+              <p className={cn("mt-2 text-sm leading-relaxed text-muted-foreground", f.featured && "max-w-lg sm:pr-28")}>
+                {f.text}
+              </p>
             </motion.div>
           ))}
         </div>
@@ -260,6 +278,11 @@ const FOOTER_COLS = [
 export function Footer() {
   return (
     <footer className="border-t border-border/60 bg-card/40">
+      <div className="flex h-[3px]" aria-hidden>
+        <span className="flex-1 bg-[#FF9933]" />
+        <span className="flex-1 bg-white" />
+        <span className="flex-1 bg-[#138808]" />
+      </div>
       <div className="mx-auto max-w-7xl px-4 py-16 sm:px-6 lg:px-8">
         <div className="grid gap-10 lg:grid-cols-6">
           <div className="lg:col-span-2">
@@ -286,10 +309,19 @@ export function Footer() {
             </div>
           ))}
         </div>
-        <div className="mt-14 flex flex-col items-center justify-between gap-4 border-t border-border/60 pt-8 sm:flex-row">
-          <p className="text-xs text-muted-foreground">© {new Date().getFullYear()} NyayaFlow · Designed for the Indian Judiciary</p>
+
+        <div className="mt-10 rounded-2xl border border-border/60 bg-muted/50 px-5 py-4 text-center text-xs leading-relaxed text-muted-foreground">
+          NyayaFlow is a public-sector initiative aligned with the eCourts Mission Mode Project and the National Judicial
+          Data Grid — designed for the Indian judiciary, never sold to it.
+        </div>
+
+        <div className="mt-10 flex flex-col items-center justify-between gap-4 border-t border-border/60 pt-8 sm:flex-row">
+          <p className="text-xs text-muted-foreground">
+            © {new Date().getFullYear()} NyayaFlow · Ministry of Law &amp; Justice · National Judicial Grid
+          </p>
           <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
-            <HeartHandshake className="h-3.5 w-3.5 text-rose-400" /> सभी नागरिकों के लिए न्याय
+            <FlagMark className="h-3 w-5 rounded-[2px] ring-1 ring-border" />
+            सत्यमेव जयते — Truth alone triumphs
           </p>
         </div>
       </div>

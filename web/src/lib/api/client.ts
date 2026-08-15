@@ -223,6 +223,8 @@ export const api = {
         method: "POST",
         body: JSON.stringify({ transactionId }),
       }),
+    devOtp: (transactionId: string) =>
+      http<{ otp: string; expiresInSec: number }>(`/auth/dev-otp/${transactionId}`),
     refresh: (refreshToken: string) =>
       http<VerifyOtpResponse>("/auth/refresh", {
         method: "POST",

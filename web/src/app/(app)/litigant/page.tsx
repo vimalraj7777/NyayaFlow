@@ -70,21 +70,22 @@ export default function LitigantPage() {
             <Button variant="outline" size="sm" className="gap-1.5" asChild>
               <Link href="/notifications"><Bell className="h-3.5 w-3.5" /> Notification settings</Link>
             </Button>
-            <Button variant="primary" size="sm" className="gap-1.5">
-              <Languages className="h-3.5 w-3.5" />
+            <div className="relative">
+              <Languages className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-white" />
               <select
                 value={lang}
                 onChange={(e) => setLang(e.target.value)}
-                className="bg-transparent text-white outline-none"
                 aria-label="Choose language"
+                title="Choose language"
+                className="h-8 cursor-pointer appearance-none rounded-lg bg-gradient-to-r from-brand-navy-light to-brand-royal py-0 pl-8 pr-8 text-xs font-medium text-white shadow-sm outline-none transition-all duration-200 ease-smooth hover:shadow-md hover:brightness-110 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
               >
-                <option value="en" className="text-foreground">English</option>
-                <option value="hi" className="text-foreground">हिंदी</option>
-                <option value="ta" className="text-foreground">தமிழ்</option>
-                <option value="bn" className="text-foreground">বাংলা</option>
-                <option value="te" className="text-foreground">తెలుగు</option>
+                <option value="en" className="bg-card text-foreground">English</option>
+                <option value="hi" className="bg-card text-foreground">हिंदी</option>
+                <option value="ta" className="bg-card text-foreground">தமிழ்</option>
+                <option value="bn" className="bg-card text-foreground">বাংলা</option>
+                <option value="te" className="bg-card text-foreground">తెలుగు</option>
               </select>
-            </Button>
+            </div>
           </>
         }
       />

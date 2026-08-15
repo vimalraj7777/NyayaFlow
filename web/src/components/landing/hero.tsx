@@ -3,17 +3,17 @@
 import * as React from "react";
 import Link from "next/link";
 import { motion, useScroll, useTransform } from "framer-motion";
-import { ArrowRight, Menu, Sparkles, PlayCircle } from "lucide-react";
+import { ArrowRight, Landmark, Menu, PlayCircle } from "lucide-react";
 import { Logo } from "@/components/brand";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
 import { AnalyticsPreview } from "@/components/landing/visualization";
 
 const NAV = [
-  { label: "Analytics", href: "#analytics" },
-  { label: "Features", href: "#features" },
+  { label: "Impact", href: "#impact" },
+  { label: "e-Services", href: "#services" },
+  { label: "Platform", href: "#features" },
   { label: "How it works", href: "#how" },
-  { label: "Free for all", href: "#access" },
   { label: "Security", href: "#trust" },
 ];
 
@@ -32,7 +32,7 @@ export function Navbar() {
       initial={{ y: -80, opacity: 0 }}
       animate={{ y: 0, opacity: 1 }}
       transition={{ duration: 0.6, ease: [0.22, 1, 0.36, 1] }}
-      className={`fixed inset-x-0 top-0 z-50 transition-all duration-300 ${scrolled ? "glass-strong shadow-card" : "bg-transparent"}`}
+      className={`sticky top-0 z-50 transition-all duration-300 ${scrolled ? "glass-strong shadow-card" : "bg-transparent"}`}
     >
       <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-8">
         <Link href="/" aria-label="NyayaFlow home">
@@ -114,7 +114,7 @@ export function Hero() {
 
       <motion.div
         style={{ opacity: heroOpacity }}
-        className="relative mx-auto max-w-7xl px-4 pb-10 pt-36 text-center sm:px-6 lg:px-8 lg:pt-44"
+        className="relative mx-auto max-w-7xl px-4 pb-10 pt-16 text-center sm:px-6 sm:pt-20 lg:px-8 lg:pt-24"
       >
         <motion.div
           initial={{ opacity: 0, y: 16 }}
@@ -122,8 +122,8 @@ export function Hero() {
           transition={{ delay: 0.1, duration: 0.5 }}
           className="mx-auto mb-6 inline-flex items-center gap-2 rounded-full border border-brand-electric/25 bg-brand-electric/5 px-4 py-1.5 text-xs font-medium text-brand-electric backdrop-blur"
         >
-          <Sparkles className="h-3.5 w-3.5" />
-          Real-time analytics for the Indian judiciary
+          <Landmark className="h-3.5 w-3.5" />
+          Built for the National Judicial Grid · eCourts Mission Mode
         </motion.div>
 
         <motion.h1
@@ -180,6 +180,7 @@ export function Hero() {
       </motion.div>
 
       <motion.div
+        id="analytics"
         initial={{ opacity: 0, y: 48 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ delay: 0.55, duration: 0.9, ease: [0.22, 1, 0.36, 1] }}
